@@ -9,7 +9,7 @@ from pathlib import Path
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from app import ai, drafting, explain, models, rules, voice
+from app import ai, drafting, explain, models, rules, seed, voice
 
 app = FastAPI(title="CaseWatch")
 
@@ -93,9 +93,11 @@ def _open_db():
 
 @app.get("/cases")
 def list_saved_cases() -> dict:
-    """Every saved case. All are sample cases; the list is for the My cases screen."""
+    """Every case, including the built-in samples. The samples are added to the database if
+    they are missing (inserting an existing sample does nothing), so the list is never empty."""
     conn = _open_db()
     try:
+        seed.seed(models.DB_PATH)  # idempotent: existing sample codes are skipped
         return {"cases": [_case_json(case) for case in models.list_cases(conn)]}
     finally:
         conn.close()

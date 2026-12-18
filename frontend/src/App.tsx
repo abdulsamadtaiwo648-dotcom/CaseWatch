@@ -94,8 +94,10 @@ export default function App() {
       .then(({ cases }) => {
         if (cancelled) return;
         const found = cases.find((c) => c.id === caseId) ?? null;
-        setKase(found);
-        if (!found) setCaseId(null);
+        // Keep the case we already have (for example, just saved) if the server's list does not show it.
+        if (found) setKase(found);
+        else setKase((current) => (current && current.id === caseId ? current : null));
+        if (!found) setClockError("This case is not on the server any more. Start a case again.");
       })
       .catch((err: Error) => { if (!cancelled) setClockError(err.message); });
     return () => { cancelled = true; };

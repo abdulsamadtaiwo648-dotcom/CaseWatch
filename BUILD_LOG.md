@@ -706,6 +706,35 @@ run ist on vercel
 
 ---
 
+### Task 24: Saved cases after Save (GET /cases includes samples; frontend keeps the saved case)
+
+**Time:** Fri 22:20 UTC
+
+**Prompt I gave the agent:**
+
+```
+After POST /cases succeeds, GET /cases returns [] and the UI shows 'No case yet'. Make GET /cases include sample cases. Also, SQLite on Vercel doesn't persist between requests, so either move to a hosted database (e.g. Vercel Postgres or Turso) or keep the demo's sample cases in the frontend state as a fallback.
+```
+
+**Cause:** on Vercel each request can run on a new instance with an empty `/tmp` database. The case saved by POST is on one instance and GET /cases reads another. The app then cleared the case, which showed "No case yet".
+
+**What the agent produced:**
+- `app/main.py`: `GET /cases` adds the three samples from `data/sample_cases.json` to the database if they are missing, so the list is never empty.
+- `frontend/src/App.tsx`: a case saved in this session is kept if the server's list does not show it. If the case is really gone, the clock shows "This case is not on the server any more. Start a case again." instead of "No case yet".
+- `tests/test_case_facts.py`: the list test now expects the samples, and new tests check the empty-database case.
+
+**Not done:** a hosted database (Turso or Vercel Postgres). It needs an account and a connection setting, which the agent cannot create. Until then, a case saved on Vercel can disappear on the next request.
+
+**How it was tested:** `python -m pytest -q`: **180 passed in 2.04s**. `npx vitest run`: **16 passed**. `npx tsc --noEmit` and `npm run build`: pass. The built app in `frontend/dist` is updated and committed.
+
+**Result:** partly worked. The list shows the samples. A saved case stays on screen, but on Vercel it is not kept on the server.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none saved to the repository_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -765,6 +794,7 @@ One line per task, added as work happens.
 | Fri 12:48 UTC | Task 8: POST /cases/extract with sample fallback (83 tests passing) | worked |
 | Fri 12:57 UTC | Task 9: YarnGPT voice, Listen and Record (108 tests passing; live test not run) | partly worked |
 | Fri 14:33 UTC | Task 10: The clock, POST /cases and GET /cases/{id}/clock, samples only (120 tests passing) | worked |
+| Fri 22:20 UTC | Task 24: GET /cases includes samples; saved case kept in the frontend if the list lacks it (180 tests passing); hosted database not done | partly worked |
 | Fri 20:42 UTC | Task 19: backend serves the React build at / (175 Python tests passing; checked in browser on port 8000) | worked |
 | Fri 20:22 UTC | Task 18: typed story on the TypeScript pages with the live Gemini key; fixed direct links and reloads (175 Python, 14 frontend tests passing) | worked (names gap open) |
 | Fri 20:11 UTC | Task 17: TypeScript frontend from the Figma Make design, every backend route connected (175 Python, 14 frontend tests passing; browser check at 360px in sample mode) | worked |
