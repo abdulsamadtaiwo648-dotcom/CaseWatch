@@ -7,6 +7,7 @@ python-dotenv
 google-genai
 psycopg[binary]
 httpx
+tzdata
 
 # Tests
 pytest

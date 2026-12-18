@@ -18,9 +18,21 @@ from __future__ import annotations
 import calendar
 import json
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Optional
+from zoneinfo import ZoneInfo
+
+NIGERIA = ZoneInfo("Africa/Lagos")
+
+
+def lagos_today(now: Optional[datetime] = None) -> date:
+    """Today's date in Nigeria (Africa/Lagos, UTC+1).
+
+    Vercel runs in UTC, so the server's own date is a day behind for the hours
+    after midnight in Lagos. `now` is for tests; it must be timezone-aware."""
+    moment = now if now is not None else datetime.now(NIGERIA)
+    return moment.astimezone(NIGERIA).date()
 
 RULES_PATH = Path(__file__).resolve().parent.parent / "rules.json"
 DUE_SOON_DAYS = 7

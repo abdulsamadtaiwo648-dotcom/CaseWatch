@@ -168,7 +168,7 @@ def case_clock(case_id: int, today: Optional[date] = None, device: str = Depends
         case = _accessible_case(conn, case_id, device)
     finally:
         conn.close()
-    check_day = today or date.today()
+    check_day = today or rules.lagos_today()
     try:
         results = rules.evaluate(case.facts(), check_day)
     except ValueError as exc:
@@ -206,7 +206,7 @@ def explain_deadline(case_id: int, rule_id: str, today: Optional[date] = None, d
         conn.close()
 
     rule = next((r for r in rules.load_rules() if r["id"] == rule_id), None)
-    check_day = today or date.today()
+    check_day = today or rules.lagos_today()
     try:
         results = rules.evaluate(case.facts(), check_day)
     except ValueError as exc:
@@ -238,7 +238,7 @@ def draft_deadline_request(case_id: int, body: Optional[DraftIn] = None, today: 
     finally:
         conn.close()
 
-    check_day = today or date.today()
+    check_day = today or rules.lagos_today()
     try:
         results = rules.evaluate(case.facts(), check_day)
     except ValueError as exc:

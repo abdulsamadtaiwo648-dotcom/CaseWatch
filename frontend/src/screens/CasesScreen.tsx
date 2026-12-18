@@ -4,6 +4,7 @@ import { getClock, listCases, openCase } from "../api";
 import Icon from "../components/Icon";
 import Chip from "../components/Chip";
 import { buildMilestones } from "../lib/milestones";
+import { isClinicHelper } from "../lib/clinic";
 import { STATUS_ORDER_FOR_CASES } from "../lib/status";
 import type { Clock, SavedCase } from "../types";
 import type { DesignStatus } from "../lib/status";
@@ -78,7 +79,9 @@ export default function CasesScreen({ onOpen, onStart }: Props) {
 
   return (
     <section className={`${card} p-4 sm:p-7`} aria-labelledby="cases-title">
-      <p className="mb-2 text-sm font-bold tracking-[.095em] text-[#146766] uppercase">Clinic workspace</p>
+      {rows.some((row) => isClinicHelper(row.kase.helper_relation)) && (
+        <p className="mb-2 text-sm font-bold tracking-[.095em] text-[#146766] uppercase">Clinic workspace</p>
+      )}
       <h1 id="cases-title" tabIndex={-1} className="text-[28px] leading-[1.22] font-bold tracking-[-.035em] outline-none lg:text-[32px]">My cases</h1>
       <p className="mt-2 text-base leading-relaxed text-muted">The most urgent cases are listed first. Each label shows that case’s most urgent step. Select a case to open its clock.</p>
       {error && <p role="alert" className="mt-4 font-semibold text-[#af151b]">{error}</p>}
