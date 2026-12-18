@@ -16,3 +16,6 @@ data/*.sqlite3
 .DS_Store
 .idea/
 .vscode/
+
+# Visible copy for editing in the app; moved into .env
+keys.txt
