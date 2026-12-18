@@ -1,6 +1,6 @@
 """FastAPI app and routes."""
 
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import Literal, Optional
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
@@ -107,6 +107,7 @@ def case_clock(case_id: int, today: Optional[date] = None) -> dict:
     return {
         "case_id": case.id,
         "today": check_day.isoformat(),
+        "days_in_custody": rules.days_in_custody(case.arrest_date, case.custody_status, check_day),
         "deadlines": [
             {
                 "rule_id": r.rule_id,
@@ -192,6 +193,38 @@ def draft_deadline_request(case_id: int, body: Optional[DraftIn] = None, today: 
     except drafting.DraftError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     return {"case_id": case.id, "today": check_day.isoformat(), **payload}
+
+
+class SentIn(BaseModel):
+    rule_id: str = Field(min_length=1, max_length=80)
+    office: Literal["legal_aid", "court", "human_rights"]
+    draft_text: str = Field(min_length=1, max_length=8000)
+
+
+@app.post("/cases/{case_id}/actions/sent", status_code=201)
+def mark_request_sent(case_id: int, body: SentIn) -> dict:
+    """Keep a record that the helper has sent this request: office, final text and the time."""
+    conn = _open_db()
+    try:
+        if models.get_case_by_id(conn, case_id) is None:
+            raise HTTPException(status_code=404, detail="case not found")
+        sent_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        new_id = models.insert_sent(conn, case_id, body.rule_id, body.office, body.draft_text, sent_at)
+        return {"id": new_id, "case_id": case_id, "rule_id": body.rule_id, "office": body.office,
+                "draft_text": body.draft_text, "sent_at": sent_at}
+    finally:
+        conn.close()
+
+
+@app.get("/cases/{case_id}/sent")
+def list_sent_requests(case_id: int) -> dict:
+    conn = _open_db()
+    try:
+        if models.get_case_by_id(conn, case_id) is None:
+            raise HTTPException(status_code=404, detail="case not found")
+        return {"case_id": case_id, "sent": models.list_sent(conn, case_id)}
+    finally:
+        conn.close()
 
 
 # --- voice (YarnGPT). The key never leaves the server. ---------------------

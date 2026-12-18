@@ -76,7 +76,8 @@ Law texts used by the AI are stored in `/laws` as plain text, with their sources
 - **Backend:** Python, FastAPI
 - **Database:** SQLite
 - **AI:** Google Gemini API (text and document reading)
-- **Frontend:** HTML, CSS and JavaScript, mobile-first, in `static/` (current). Planned: React with Vite in `/frontend`, calling the FastAPI backend. Not built yet.
+- **Frontend:** React 19 with Vite 8, in `/frontend`. Mobile-first, tested at 360px. Calls the FastAPI backend through `src/api.js`. The older plain HTML page in `static/` is still what FastAPI serves until the React build is switched on.
+- **Libraries (all MIT):** React and React DOM (react.dev), Vite (vite.dev), @vitejs/plugin-react, Vitest (vitest.dev).
 
 ## Project structure
 
@@ -92,7 +93,7 @@ casewatch/
 │   └── SOURCES.md
 ├── rules.json           # Legal deadlines
 ├── static/              # Frontend that runs today (plain HTML/CSS/JS)
-├── frontend/            # Planned: React (Vite) frontend; not built yet
+├── frontend/            # React (Vite) frontend: src/api.js, src/screens/, src/status.js
 ├── data/sample_cases.json
 ├── tests/
 ├── BUILD_LOG.md         # How the AI agent was directed and checked

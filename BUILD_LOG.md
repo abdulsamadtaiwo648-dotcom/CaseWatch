@@ -477,6 +477,43 @@ Update CLAUDE.md and README.md: the frontend is now React (Vite) in /frontend, t
 
 ---
 
+### Task 16: React frontend in /frontend, with "Save as sent" on the server
+
+**Time:** Fri 15:37 UTC
+
+**Prompt I gave the agent:**
+
+```
+Mobile-first, works at 360px wide, large text, buttons at least 44px tall. (Full spec: status chips, start a case, clock, law, action, the guidance notice on every AI screen, src/api.js, the Vite proxy for /cases and /voice, no keys in the frontend, sample mode with no keys.)
+```
+
+Plan approved, then: "Yes, store on server" (for "Save as sent"). The question on "met late" was not answered, so the recommended orange was used and is flagged here.
+
+**What the agent produced:**
+- `frontend/`: a Vite 8 and React 19 app. `vite.config.js` proxies `/cases` and `/voice` to port 8000. `src/api.js` is the only place that calls the backend. `src/status.js` maps statuses to words and colours. Screens in `src/screens/`: Start (relation choice, story box, Record only when voice is enabled, "Read my story", confirm form with missing fields highlighted), Clock (days in custody, a banner, a vertical timeline), Law (explanation, quote box, Listen with a language picker), Action (office, editable draft, Copy, Save as sent). The notice ends every screen.
+- `app/rules.py`: `days_in_custody()`. Null on bail or with no arrest date. The clock response carries it as `days_in_custody`.
+- `app/models.py` and `app/main.py`: a `sent_requests` table, `POST /cases/{id}/actions/sent` (404 for an unknown case, 422 for an office not on the list or empty text), and `GET /cases/{id}/sent`.
+- `.gitignore`: `frontend/node_modules/` and `frontend/dist/`.
+- `README.md` and `CLAUDE.md`: updated to describe the React frontend as built. Libraries credited, all MIT: React, React DOM, Vite, @vitejs/plugin-react, Vitest.
+
+**Choices the agent made, to be checked:**
+- Status chips: the four in the spec, plus "Met late" in orange (as recommended) and "Upcoming" in blue. The rules engine's "unknown" is shown as "Not started" in grey.
+- FastAPI still serves the plain page in `static/`. The React build is not yet the page the server serves. Switching it is a separate step.
+
+**How I tested it:**
+- `python -m pytest -q`: first run after the backend change **159 passed**; after the new tests **166 passed in 1.38s**.
+- `npx vitest run`: **13 passed** (`api.test.js` 6, `status.test.js` 7).
+- `npx vite build`: compiled.
+- Browser check at 360px (390 not used), device scale 2, through the Vite dev server with the proxy to FastAPI, no keys set (sample mode). The sample story was used. Checked: no horizontal scroll on any screen, no button or control under 44px, no page errors. Shown: days in custody 290, banner "2 deadlines have passed", chips "Met, Passed, Passed". "Save as sent" stored a record. Copy worked. The clock screenshot was checked by eye.
+
+**Not tested:** the typed-story path with a live Gemini key on the React page; Record and Listen; a real phone.
+
+**Result:** worked, with the two choices above to check.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -536,6 +573,7 @@ One line per task, added as work happens.
 | Fri 12:48 UTC | Task 8: POST /cases/extract with sample fallback (83 tests passing) | worked |
 | Fri 12:57 UTC | Task 9: YarnGPT voice, Listen and Record (108 tests passing; live test not run) | partly worked |
 | Fri 14:33 UTC | Task 10: The clock, POST /cases and GET /cases/{id}/clock, samples only (120 tests passing) | worked |
+| Fri 15:37 UTC | Task 16: React (Vite) frontend in /frontend, 360px checks, Save as sent on server, days in custody (166 Python and 13 frontend tests passing) | worked |
 | Fri 15:31 UTC | Decision: React (Vite) frontend in /frontend, planned; docs updated, not built | decided |
 | Fri 15:28 UTC | Task 15: typed story to finished draft on a phone-sized browser, live Gemini (159 tests passing; two bugs fixed) | worked |
 | Fri 15:06 UTC | Task 14: mobile frontend, four screens, relation stored, samples-only saving (156 tests passing; browser check at 390px) | worked |

@@ -33,6 +33,14 @@ CREATE TABLE IF NOT EXISTS cases (
     is_sample             INTEGER NOT NULL DEFAULT 1,
     helper_relation       TEXT
 );
+CREATE TABLE IF NOT EXISTS sent_requests (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    case_id     INTEGER NOT NULL REFERENCES cases(id),
+    rule_id     TEXT NOT NULL,
+    office      TEXT NOT NULL,
+    draft_text  TEXT NOT NULL,
+    sent_at     TEXT NOT NULL
+);
 """
 
 DATE_FIELDS = ("arrest_date", "court_appearance_date", "remand_order_date", "remand_review_date")
@@ -134,3 +142,23 @@ def get_case_by_id(conn: sqlite3.Connection, case_id: int) -> Optional[Case]:
 def list_cases(conn: sqlite3.Connection) -> list[Case]:
     rows = conn.execute("SELECT * FROM cases ORDER BY case_code").fetchall()
     return [_row_to_case(row) for row in rows]
+
+
+def insert_sent(conn: sqlite3.Connection, case_id: int, rule_id: str, office: str,
+                draft_text: str, sent_at: str) -> int:
+    """Record a request the helper has marked as sent. Returns its id."""
+    cursor = conn.execute(
+        "INSERT INTO sent_requests (case_id, rule_id, office, draft_text, sent_at)"
+        " VALUES (?, ?, ?, ?, ?)",
+        (case_id, rule_id, office, draft_text, sent_at),
+    )
+    conn.commit()
+    return cursor.lastrowid
+
+
+def list_sent(conn: sqlite3.Connection, case_id: int) -> list[dict]:
+    rows = conn.execute(
+        "SELECT id, case_id, rule_id, office, draft_text, sent_at FROM sent_requests"
+        " WHERE case_id = ? ORDER BY id", (case_id,),
+    ).fetchall()
+    return [dict(row) for row in rows]

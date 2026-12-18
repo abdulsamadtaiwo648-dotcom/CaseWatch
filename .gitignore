@@ -19,3 +19,7 @@ data/*.sqlite3
 
 # Visible copy for editing in the app; moved into .env
 keys.txt
+
+# Frontend build output and packages
+frontend/node_modules/
+frontend/dist/
