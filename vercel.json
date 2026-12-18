@@ -4,8 +4,7 @@
     "app": {
       "root": ".",
       "framework": "fastapi",
-      "entrypoint": "api/index.py",
-      "maxDuration": 60
+      "entrypoint": "api/index.py"
     },
     "frontend": {
       "root": "frontend",
@@ -15,10 +14,35 @@
     }
   },
   "rewrites": [
-    { "source": "/cases", "destination": { "service": "app" } },
-    { "source": "/cases/(.*)", "destination": { "service": "app" } },
-    { "source": "/voice", "destination": { "service": "app" } },
-    { "source": "/voice/(.*)", "destination": { "service": "app" } },
-    { "source": "/(.*)", "destination": { "service": "frontend" } }
+    {
+      "source": "/cases",
+      "destination": {
+        "service": "app"
+      }
+    },
+    {
+      "source": "/cases/(.*)",
+      "destination": {
+        "service": "app"
+      }
+    },
+    {
+      "source": "/voice",
+      "destination": {
+        "service": "app"
+      }
+    },
+    {
+      "source": "/voice/(.*)",
+      "destination": {
+        "service": "app"
+      }
+    },
+    {
+      "source": "/(.*)",
+      "destination": {
+        "service": "frontend"
+      }
+    }
   ]
 }
