@@ -47,10 +47,23 @@ def _pattern(term: str) -> re.Pattern:
 
 
 def redact(text: str, codes: dict[str, str]) -> str:
-    """Replace every name (full name or a name word) with its code."""
-    for code, name in codes.items():
-        for term in _name_terms(name):
-            text = _pattern(term).sub(code, text)
+    """Replace every name (full name or a name word) with its code.
+
+    All full names go first, then single name words. Otherwise a shared surname
+    would be replaced inside another person's full name, and that name would
+    only be partly redacted (e.g. "Grace Eze" would be replaced before
+    "Chidi Eze" was matched).
+    """
+    full_names = sorted(codes.items(), key=lambda item: len(item[1]), reverse=True)
+    for code, name in full_names:
+        text = _pattern(name).sub(code, text)
+    words = sorted(
+        {(part, code) for code, name in codes.items() for part in name.split() if len(part) >= 3},
+        key=lambda item: len(item[0]),
+        reverse=True,
+    )
+    for word, code in words:
+        text = _pattern(word).sub(code, text)
     return text
 
 

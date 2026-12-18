@@ -203,6 +203,31 @@ Task 4: Privacy first
 
 ---
 
+### Task 8: Read the family's story (POST /cases/extract)
+
+**Time:** Fri 12:48 UTC
+
+(The user numbered this "Task 5: Read the family's story". Task 5 in this log is already the chained s.296 rules, so it is logged here as Task 8.)
+
+**Prompt I gave the agent:**
+
+```
+Task 5: Read the family's story
+"Add POST /cases/extract. It sends a family's free-text story (English or Pidgin) to Gemini and returns case fields as JSON: arrest date, place held, charge, remand date, court dates. Without a GEMINI_API_KEY, return a labelled sample response. Test it with 3 sample stories, including one in Pidgin."
+```
+
+**What the agent produced:** `app/ai.py`: `extract_case_fields()`. Names are replaced with codes (`app/privacy.py`) before the request; the reply must be a JSON object; dates must be valid ISO dates, otherwise they are left empty with a warning; codes are restored in the returned fields. With no `GEMINI_API_KEY`, nothing is sent: the response is labelled `SAMPLE RESPONSE`, and it is the prepared answer for a sample story or all-empty fields for any other story. `app/main.py`: `POST /cases/extract` (body: `story`, `names`); 502 if the reply is not usable, 503 if a key is set without `GEMINI_API_KEY`'s model. `data/sample_stories.json`: 3 made-up stories, two English, one Pidgin, each with a sample extraction. `tests/test_extract.py`: 21 tests, no network (Gemini client replaced with a stub). `app/privacy.py` fixed (see mistakes).
+
+**How I tested it:** `.venv/bin/python -m pytest -q`: first run **82 passed, 1 failed** (story 2). Fixed; re-run: **83 passed in 0.59s**. Started the server with `uvicorn app.main:app` and posted the Pidgin story: returned the labelled sample with the expected fields. Server stopped.
+
+**Result:** worked (with Gemini not called: no key was set, and the stub covers the call path)
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -216,6 +241,8 @@ The judges want to see that I checked the agent's work. Record each real mistake
 | 5 | The new test `test_no_chain_rules_when_no_longer_on_remand` expected only the first-order rule. The custody rule also ran (custody case, no arrest date, so `unknown`). First run: 1 failed. | Pytest output on the first run | Test now checks that no chained s.296 rule ID appears. Re-run: 41 passed. |
 | 6 | A regex used to add the `_custody()` helper also rewrote three remand tests (lines 143, 152, 158) that should not change. | Grep of the changed lines before running the suite | Those three lines reverted to `evaluate(...)`. Re-run: 46 passed. |
 | 7 | Before the first run, two tests were wrong: a muddled restore assertion, and a guard test that expected a raise where redaction was actually correct. | Re-reading the test file before running it | Restore test checks full names come back and no codes remain. Guard test now breaks redaction on purpose with monkeypatch to prove the guard raises. |
+| 8 | **Privacy bug in task 7's `redact()`:** names were replaced one at a time, so a shared surname was replaced inside another person's full name. "Grace Eze" was redacted first, leaving "Chidi [PERSON-1]" in place of "Chidi Eze". | The story 2 test (two people named Eze) failed on the first run | `redact()` now replaces all full names first, then single name words. Regression test added in `tests/test_privacy.py`. |
+| 8 | The test helper that matched the stub's reply to a sample story used plain string replacement, so story 2 (where "Chidi" appears alone) did not match. The stub returned an empty reply. | Failing test output showed `{'arrest_date': None}` for story 2 | Helper now uses the same `redact()` as the app. |
 
 | | | | |
 
@@ -254,3 +281,4 @@ One line per task, added as work happens.
 | Fri 12:24 UTC | Task 5: remaining s.296 steps added as chained rules (41 tests passing) | worked |
 | Fri 12:31 UTC | Task 6: ACJA rules from key-sections summary, with quotes (46 tests passing) | worked |
 | Fri 12:41 UTC | Task 7: privacy first, names to codes (62 tests passing) | worked |
+| Fri 12:48 UTC | Task 8: POST /cases/extract with sample fallback (83 tests passing) | worked |

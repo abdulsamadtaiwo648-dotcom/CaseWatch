@@ -1,0 +1,41 @@
+[
+  {
+    "id": "sample-story-1",
+    "language": "English",
+    "story": "My younger brother, Tunde Ayodele, was arrested on 3 March 2026 at a bus stop in Ilorin. He was taken to Ilorin Divisional Police Station and charged with theft of a phone. The magistrate remanded him on 6 March 2026, and the next court date is 20 March 2026.",
+    "names": ["Tunde Ayodele"],
+    "sample_extraction": {
+      "arrest_date": "2026-03-03",
+      "place_held": "Ilorin Divisional Police Station",
+      "charge": "theft of a phone",
+      "remand_order_date": "2026-03-06",
+      "court_appearance_date": "2026-03-20"
+    }
+  },
+  {
+    "id": "sample-story-2",
+    "language": "English",
+    "story": "Mrs Grace Eze says her son Chidi was picked up on 14 April 2026 and has been held at Oyo Road Police Station since then. No charge has been read to him. The family has not been told of any court date.",
+    "names": ["Grace Eze", "Chidi Eze"],
+    "sample_extraction": {
+      "arrest_date": "2026-04-14",
+      "place_held": "Oyo Road Police Station",
+      "charge": null,
+      "remand_order_date": null,
+      "court_appearance_date": null
+    }
+  },
+  {
+    "id": "sample-story-3",
+    "language": "Pidgin",
+    "story": "My pikin, Kunle Ayodele, dem arrest am for 10 May 2026 for market for Ilorin. Police carry am go Ilorin Division station, dem say na stealing of generator dem charge am. Magistrate remand am for 13 May 2026, and next court date na 27 May 2026.",
+    "names": ["Kunle Ayodele"],
+    "sample_extraction": {
+      "arrest_date": "2026-05-10",
+      "place_held": "Ilorin Division station",
+      "charge": "stealing of generator",
+      "remand_order_date": "2026-05-13",
+      "court_appearance_date": "2026-05-27"
+    }
+  }
+]

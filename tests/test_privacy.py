@@ -48,6 +48,16 @@ def test_redact_is_case_insensitive(codes):
     assert "zara" not in redact("zara's papers", codes)
 
 
+def test_two_people_sharing_a_surname_are_both_fully_redacted():
+    # Regression: replacing the shared surname first left "Chidi [PERSON-1]" behind.
+    codes = make_codes(["Grace Eze", "Chidi Eze"])
+    out = redact("Mrs Grace Eze says her son Chidi Eze was held.", codes)
+    assert "Eze" not in out
+    assert "Chidi" not in out
+    assert "Grace" not in out
+    assert out == "Mrs [PERSON-1] says her son [PERSON-2] was held."
+
+
 def test_redact_does_not_touch_longer_words(codes):
     # "Tobias" contains "Tobi" but is a different word, so it stays.
     assert redact("Tobias called", codes) == "Tobias called"
