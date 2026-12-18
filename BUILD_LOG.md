@@ -352,6 +352,32 @@ add the scope note to the draft
 
 ---
 
+### Task 12b: Live check of the draft endpoint (Gemini)
+
+**Time:** Fri 15:02 UTC
+
+**Prompt I gave the agent:**
+
+```
+run the live draft check
+```
+
+**What the agent did:** started the server with `GEMINI_MODEL` removed from the shell, so the value in `.env` (`gemini-3.5-flash-lite`) was used. Created one sample case, `SAMPLE-LIVE-DRAFT-1` (custody, arrest 3 March 2026), and called `POST /cases/{id}/actions/draft?today=2026-03-10` once. The case is in the local database `data/casewatch.db`, which is gitignored. No code changed.
+
+**Result returned:** HTTP 200. Deadline `acja_s15_2_arrest_recorded`: passed on 2026-03-05, 5 days overdue (from the rules engine). Office chosen by the AI: `human_rights` (National Human Rights Commission, marked unverified). Section 15 named. Placeholders: `case number`, `your name`. Notice returned in the `notice` field.
+
+**What the check found:** the draft did not say that the Administration of Criminal Justice Act 2015 applies only in federal courts and the FCT, not in Kwara state courts. Fixed in Task 13 above; this check ran before that fix, so the draft shown here has no scope note.
+
+**How I tested it:** one live Gemini call, as above. Tests were not re-run for this entry (the code was unchanged). The suite at the last code change: 150 passed.
+
+**Result:** worked (the endpoint returned a correct draft; the scope gap was found and fixed).
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -411,6 +437,7 @@ One line per task, added as work happens.
 | Fri 12:48 UTC | Task 8: POST /cases/extract with sample fallback (83 tests passing) | worked |
 | Fri 12:57 UTC | Task 9: YarnGPT voice, Listen and Record (108 tests passing; live test not run) | partly worked |
 | Fri 14:33 UTC | Task 10: The clock, POST /cases and GET /cases/{id}/clock, samples only (120 tests passing) | worked |
+| Fri 15:02 UTC | Task 12b: live draft check, Gemini gemini-3.5-flash-lite, one call (found missing ACJA scope note, fixed in Task 13) | worked |
 | Fri 15:01 UTC | Task 13: ACJA scope note added to drafts (150 tests passing) | worked |
 | Fri 14:59 UTC | Task 12: Draft the request, POST /cases/{id}/actions/draft, AI chooses office from fixed list (147 tests passing; live Gemini not run) | worked |
 | Fri 14:49 UTC | Task 11: Explain the law, GET /cases/{id}/deadlines/{rule}/explain, quotes checked against /laws (134 tests passing; live Gemini not run) | worked |
