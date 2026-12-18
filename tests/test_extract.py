@@ -198,3 +198,19 @@ def test_names_come_back_in_the_fields(with_key, monkeypatch):
 
 def test_empty_story_is_rejected(no_key):
     assert client.post("/cases/extract", json={"story": ""}).status_code == 422
+
+
+# --- today's date is sent, so a weekday like "Monday night" can become a date ---
+
+def test_today_is_sent_with_the_story_so_weekdays_can_be_resolved(with_key, monkeypatch):
+    from datetime import date as _date
+    models = StubModels(reply_text='{"arrest_date": "2026-12-14"}')
+    _use_stub(monkeypatch, models)
+    result = ai.extract_case_fields("Police arrest my brother Monday night for Tanke.", [], today=_date(2026, 12, 18))
+    sent = models.calls[0]["contents"]
+    assert "Today's date is 2026-12-18 (Friday)." in sent
+    assert result["fields"]["arrest_date"] == "2026-12-14"
+
+
+def test_the_prompt_tells_the_model_how_to_resolve_a_weekday():
+    assert "most recent such weekday before today's date" in ai.INSTRUCTIONS

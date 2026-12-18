@@ -706,6 +706,34 @@ run ist on vercel
 
 ---
 
+### Task 27: Send today's date with the story (weekdays become dates)
+
+**Time:** Fri 22:45 UTC
+
+**Prompt I gave the agent:**
+
+```
+Send today's date to Gemini in /cases/extract so relative dates like 'Monday night' become real dates. Add a test.
+```
+
+**What the agent produced:**
+- `app/ai.py`: `extract_case_fields` takes an optional `today` (default: the server's date) and sends "Today's date is YYYY-MM-DD (weekday)." with the story. The instructions tell the model to use the most recent such weekday before today when the account names a weekday without a date.
+- `tests/test_extract.py`: a test that today's date is sent and the arrest date comes back as the stub gives it; a test that the weekday rule is in the instructions.
+
+**A conflict to decide:** CLAUDE.md says the AI never calculates dates, and all date maths is in `app/rules.py`. Resolving "Monday" is date maths, so this breaks that rule. It was built as asked. The alternative is to resolve weekdays in code, from the story, and keep the model out of it.
+
+**How it was tested:**
+- `python -m pytest -q`: **180 passed in 2.08s** (two new tests).
+- One live Gemini call with the sample story "Police arrest my brother Monday night for Tanke. Dem never carry am go court.": HTTP 200, source `gemini`, arrest date **2026-12-14**.
+
+**Result:** worked. Open: the conflict with CLAUDE.md above.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none saved to the repository_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -765,6 +793,7 @@ One line per task, added as work happens.
 | Fri 12:48 UTC | Task 8: POST /cases/extract with sample fallback (83 tests passing) | worked |
 | Fri 12:57 UTC | Task 9: YarnGPT voice, Listen and Record (108 tests passing; live test not run) | partly worked |
 | Fri 14:33 UTC | Task 10: The clock, POST /cases and GET /cases/{id}/clock, samples only (120 tests passing) | worked |
+| Fri 22:45 UTC | Task 27: today's date sent with the story; weekdays resolve (Monday night gave 2026-12-14 live; 180 tests passing). Conflicts with CLAUDE.md 'AI never calculates dates' | worked |
 | Fri 20:42 UTC | Task 19: backend serves the React build at / (175 Python tests passing; checked in browser on port 8000) | worked |
 | Fri 20:22 UTC | Task 18: typed story on the TypeScript pages with the live Gemini key; fixed direct links and reloads (175 Python, 14 frontend tests passing) | worked (names gap open) |
 | Fri 20:11 UTC | Task 17: TypeScript frontend from the Figma Make design, every backend route connected (175 Python, 14 frontend tests passing; browser check at 360px in sample mode) | worked |

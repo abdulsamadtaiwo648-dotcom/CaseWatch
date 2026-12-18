@@ -37,7 +37,9 @@ Return only a JSON object with exactly these keys:
 Rules:
 - Use only what the account says. If it does not say, use null. Do not guess.
 - Use [PERSON-n] codes exactly as they appear. Never write a person's name.
-- Do not work out dates from other dates. Copy only dates that are stated.
+- A date the account states: copy it as YYYY-MM-DD.
+- A weekday with no date (for example "Monday night"): use the most recent such weekday before today's date, as YYYY-MM-DD. Today's date is given below the account.
+- Otherwise use null.
 - Output JSON only, with no other text.
 
 The account:
@@ -125,7 +127,7 @@ def _sample_response(story: str) -> dict:
     return {"source": "sample", "label": label, "fields": fields, "warnings": [], "notice": NOTICE}
 
 
-def extract_case_fields(story: str, names: list[str] | None = None) -> dict:
+def extract_case_fields(story: str, names: list[str] | None = None, today: date | None = None) -> dict:
     """Read a family's story into case fields.
 
     `names` are the people named in the story. They are replaced with codes before
@@ -138,7 +140,8 @@ def extract_case_fields(story: str, names: list[str] | None = None) -> dict:
     model = gemini_model()
 
     codes = make_codes(names or [])
-    payload = prepare_request([INSTRUCTIONS, story], codes)
+    today = today or date.today()
+    payload = prepare_request([INSTRUCTIONS, story, f"Today's date is {today.isoformat()} ({today:%A})."], codes)
 
     from google.genai import types
 
