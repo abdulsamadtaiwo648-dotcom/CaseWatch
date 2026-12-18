@@ -2,6 +2,7 @@
 Every name, code and date here is made up."""
 
 import sqlite3
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -66,10 +67,11 @@ def test_database_made_before_the_column_is_migrated(temp_db):
     conn.close()
 
 
-def test_the_screens_are_served_on_the_home_page():
+def test_the_home_page_serves_the_react_build_when_it_exists():
+    # With frontend/dist built, the backend serves it at "/". Without it, the older page in static/.
+    root = Path(__file__).resolve().parent.parent
+    served_dir = root / "frontend" / "dist" if (root / "frontend" / "dist" / "index.html").exists() else root / "static"
     response = client.get("/")
     assert response.status_code == 200
-    for screen in ('id="start"', 'id="clock"', 'id="law"', 'id="action"'):
-        assert screen in response.text
+    assert response.text == (served_dir / "index.html").read_text(encoding="utf-8")
     assert "width=device-width" in response.text
-    assert "This is guidance, not legal advice." in response.text

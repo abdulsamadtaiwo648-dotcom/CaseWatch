@@ -1,6 +1,7 @@
 """Tests for the YarnGPT voice routes. No network: httpx.MockTransport stands in for api.yarngpt.ai.
 Each call here would spend credits on the real service, so none is made. Every story is made up."""
 
+from pathlib import Path
 import json
 import re
 
@@ -254,7 +255,8 @@ def test_no_speech_in_the_recording_returns_no_extraction(fake):
 # --- the page -----------------------------------------------------------
 
 def test_page_has_voice_buttons_hidden_until_status_says_enabled(no_key):
-    html = client.get("/").text
+    # The voice buttons are in the older plain page in static/, which is checked directly here.
+    html = (Path(__file__).resolve().parent.parent / "static" / "index.html").read_text(encoding="utf-8")
     assert 'id="record"' in html and 'id="listen"' in html
     assert 'class="voice"' in html and "hidden" in html
     assert "/voice/status" in html

@@ -601,6 +601,28 @@ run the typed-story check with the live Gemini key
 
 ---
 
+### Task 19: The backend serves the React build
+
+**Time:** Fri 20:42 UTC
+
+**Prompt I gave the agent:**
+
+```
+switch the backend to serve the React build
+```
+
+**What the agent produced:** `app/main.py`: the page at `/` is now `frontend/dist` (the React build) when it exists. Otherwise it falls back to the older page in `static/`. `tests/test_frontend_api.py` and `tests/test_voice.py`: the two page tests now check the file being served (the React build when it exists, otherwise the older page), instead of text from the older page. The React build was rebuilt with `npm run build`.
+
+**How I tested it:** `python -m pytest -q`: first run **173 passed, 2 failed** (the two page tests, which checked the older page's text). After the test change: **175 passed in 2.37s**. Then the backend on port 8000: `/` returns the React build, its assets load (200), `/voice/status` responds. A browser check at 360px on port 8000 showed the Start screen with no page errors (screenshot sent to the user).
+
+**Result:** worked. To see the new design on the backend address, run `npm run build` in `frontend/` before starting the backend. Without the build, the older page is served.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none saved to the repository_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -660,6 +682,7 @@ One line per task, added as work happens.
 | Fri 12:48 UTC | Task 8: POST /cases/extract with sample fallback (83 tests passing) | worked |
 | Fri 12:57 UTC | Task 9: YarnGPT voice, Listen and Record (108 tests passing; live test not run) | partly worked |
 | Fri 14:33 UTC | Task 10: The clock, POST /cases and GET /cases/{id}/clock, samples only (120 tests passing) | worked |
+| Fri 20:42 UTC | Task 19: backend serves the React build at / (175 Python tests passing; checked in browser on port 8000) | worked |
 | Fri 20:22 UTC | Task 18: typed story on the TypeScript pages with the live Gemini key; fixed direct links and reloads (175 Python, 14 frontend tests passing) | worked (names gap open) |
 | Fri 20:11 UTC | Task 17: TypeScript frontend from the Figma Make design, every backend route connected (175 Python, 14 frontend tests passing; browser check at 360px in sample mode) | worked |
 | Fri 15:37 UTC | Task 16: React (Vite) frontend in /frontend, 360px checks, Save as sent on server, days in custody (166 Python and 13 frontend tests passing) | worked |
