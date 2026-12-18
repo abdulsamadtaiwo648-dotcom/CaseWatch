@@ -4,6 +4,8 @@ from datetime import date, datetime, timezone
 from typing import Literal, Optional
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from pathlib import Path
+
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -293,4 +295,9 @@ def voice_transcribe(file: UploadFile = File(...), names: list[str] = Form(defau
 
 
 # The page itself. Mounted last so the API routes above take priority.
-app.mount("/", StaticFiles(directory="static", html=True), name="static")
+# Serve the React build when it exists (run `npm run build` in frontend/).
+# Otherwise serve the older plain page in static/.
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+REACT_BUILD = PROJECT_ROOT / "frontend" / "dist"
+SITE_DIR = REACT_BUILD if (REACT_BUILD / "index.html").exists() else PROJECT_ROOT / "static"
+app.mount("/", StaticFiles(directory=SITE_DIR, html=True), name="site")
