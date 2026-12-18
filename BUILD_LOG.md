@@ -568,6 +568,39 @@ all backend api must connetc to te frontend
 
 ---
 
+### Task 18: Typed story on the TypeScript pages, with the live Gemini key
+
+**Time:** Fri 20:22 UTC
+
+**Prompt I gave the agent:**
+
+```
+run the typed-story check with the live Gemini key
+```
+
+**What the agent did:** started the backend with `GEMINI_MODEL` from `.env` (`gemini-3.5-flash-lite`) and the Vite dev server. A Playwright browser at 360px, device scale 2, mobile emulation. The story was typed and had no names in it. Steps: relation "Friend", Read my story, confirm, save, clock, Read the law, take action. Live Gemini calls: one extract, two explain requests (one per page load), and draft requests. The saved case is `id 10` in the local database (a sample case).
+
+**What the live run showed:**
+- Extraction read the arrest date (2026-03-03), the place (Divisional Police Station) and the charge (phone theft). The page highlighted the remand and court dates as not found.
+- The clock showed "Held for 290 days" and the six steps.
+- The law screen showed the verbatim quote from `/laws`: section 15(2), "The process of recording in subsection (1) of this section shall be concluded within a reasonable time of the arrest of the suspect, but not exceeding 48 hours.", in about seven seconds.
+- The draft came from the National Human Rights Commission (chosen by the AI), with the scope note at the top and "Under Section 15" in the text.
+
+**Problems found and handled:**
+1. **Bug, fixed in this task:** loading a screen by its address, or reloading it, opened the Start screen. The app read the URL hash only when it changed. It now reads the hash on first load as well.
+2. **Open, not fixed:** the Start screen has no names field, and the extract call sends an empty list. A name typed in the story would reach Gemini unreplaced, which breaks CLAUDE.md's rule that names are replaced with codes first. This run used a story with no names. The fix needs a names field on the Start screen, which is a change to the design, so it is left for a decision.
+3. **Observed, not fixed:** the draft said "[PERSON-1]" for the detained person, although no name was typed. The model invented a code. The helper has to replace it with a name.
+
+**How I tested it:** `python -m pytest -q`: **175 passed in 1.72s**. `npx vitest run`: **14 passed**. `npx tsc --noEmit`: no errors. The live check above, run after the hash fix.
+
+**Result:** worked, with the open names problem (item 2) and the invented placeholder (item 3).
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none saved to the repository_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -627,6 +660,7 @@ One line per task, added as work happens.
 | Fri 12:48 UTC | Task 8: POST /cases/extract with sample fallback (83 tests passing) | worked |
 | Fri 12:57 UTC | Task 9: YarnGPT voice, Listen and Record (108 tests passing; live test not run) | partly worked |
 | Fri 14:33 UTC | Task 10: The clock, POST /cases and GET /cases/{id}/clock, samples only (120 tests passing) | worked |
+| Fri 20:22 UTC | Task 18: typed story on the TypeScript pages with the live Gemini key; fixed direct links and reloads (175 Python, 14 frontend tests passing) | worked (names gap open) |
 | Fri 20:11 UTC | Task 17: TypeScript frontend from the Figma Make design, every backend route connected (175 Python, 14 frontend tests passing; browser check at 360px in sample mode) | worked |
 | Fri 15:37 UTC | Task 16: React (Vite) frontend in /frontend, 360px checks, Save as sent on server, days in custody (166 Python and 13 frontend tests passing) | worked |
 | Fri 15:31 UTC | Decision: React (Vite) frontend in /frontend, planned; docs updated, not built | decided |

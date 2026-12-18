@@ -38,8 +38,16 @@ function writeStoredCaseId(id: number | null) {
   }
 }
 
+const SCREEN_NAMES: Screen[] = ["start", "confirm", "clock", "law", "action", "cases"];
+
+// The screen named in the URL hash, so a reload or a direct link opens the same screen.
+function screenFromHash(): Screen {
+  const name = window.location.hash.replace("#", "") as Screen;
+  return SCREEN_NAMES.includes(name) ? name : "start";
+}
+
 export default function App() {
-  const [screen, setScreen] = useState<Screen>("start");
+  const [screen, setScreen] = useState<Screen>(screenFromHash);
   const [prior, setPrior] = useState<Screen>("clock");
   const [voiceEnabled, setVoiceEnabled] = useState(false);
 
@@ -72,10 +80,7 @@ export default function App() {
 
   // Screens follow the URL hash, so the back button and bookmarks work.
   useEffect(() => {
-    const onHash = () => {
-      const name = window.location.hash.replace("#", "") as Screen;
-      if (["start", "confirm", "clock", "law", "action", "cases"].includes(name)) setScreen(name);
-    };
+    const onHash = () => setScreen(screenFromHash());
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
