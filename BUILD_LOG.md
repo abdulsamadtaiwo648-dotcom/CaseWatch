@@ -708,7 +708,7 @@ run ist on vercel
 
 ### Task 29: Case codes KW-NNNN (bug 5), and the full flow on a phone-sized screen
 
-**Time:** Fri 23:20 UTC
+**Time:** Fri 22:18 UTC
 
 **Prompt I gave the agent:**
 
@@ -801,7 +801,7 @@ One line per task, added as work happens.
 | Fri 12:48 UTC | Task 8: POST /cases/extract with sample fallback (83 tests passing) | worked |
 | Fri 12:57 UTC | Task 9: YarnGPT voice, Listen and Record (108 tests passing; live test not run) | partly worked |
 | Fri 14:33 UTC | Task 10: The clock, POST /cases and GET /cases/{id}/clock, samples only (120 tests passing) | worked |
-| Fri 23:20 UTC | Task 29: case codes KW-NNNN (bug 5); full flow at 360px run locally (183 Python, 16 frontend tests passing); not yet run on Vercel | partly worked |
+| Fri 22:18 UTC | Task 29: case codes KW-NNNN (bug 5); full flow at 360px run locally (183 Python, 16 frontend tests passing); not yet run on Vercel | partly worked |
 | Fri 20:42 UTC | Task 19: backend serves the React build at / (175 Python tests passing; checked in browser on port 8000) | worked |
 | Fri 20:22 UTC | Task 18: typed story on the TypeScript pages with the live Gemini key; fixed direct links and reloads (175 Python, 14 frontend tests passing) | worked (names gap open) |
 | Fri 20:11 UTC | Task 17: TypeScript frontend from the Figma Make design, every backend route connected (175 Python, 14 frontend tests passing; browser check at 360px in sample mode) | worked |
