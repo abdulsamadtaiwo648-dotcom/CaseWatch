@@ -791,10 +791,10 @@ do you recorrd all te process
 
 **What the agent did, in order:**
 - **Pull requests:** created PR #3 (serve the React build), #4 (fixes from the open items, plus the committed React build), #5 (run the backend on Vercel), #6 (Vercel services config), #7 (remove `maxDuration` from the app service), #8 (default Gemini model).
-- **Merges:** the agent merged PR #4, #7 and #8, on your instruction. You merged PR #3 (20:46 UTC), #5 (21:22 UTC) and #6 (21:25 UTC) yourself; the agent did not merge them.
+- **Merges:** the agent merged PR #4, #7 and #8, on your instruction. PR #3 (20:46 UTC), PR #5 (21:22 UTC) and PR #6 (21:25 UTC) were merged by you. The agent did not merge any of them.
 - **Fixes after Task 22:**
   - `frontend/dist` was gitignored, so a fresh checkout served the older page. The built app is now committed (`0f093c0`) and the ignore rule is removed.
-  - Vercel rejected `maxDuration` inside a service. Removed in PR #7 (`main`: `6b12384`'s predecessor, see the PR).
+  - Vercel rejected `maxDuration` inside a service. Removed in PR #7.
   - On Vercel, `GEMINI_MODEL` did not reach the server, so every AI call failed with "GEMINI_MODEL is not set". The code now uses `gemini-3.5-flash-lite` when the variable is missing (PR #8). Setting `GEMINI_MODEL` still overrides it.
 - **Vercel project (set by you, not the agent):** the project `casewatch` was created from the repository, with the Services preset; the three environment variables (`GEMINI_API_KEY`, `GEMINI_MODEL`, `YARNGPT_API_KEY`) were added for Production and Preview.
 
