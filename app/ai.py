@@ -48,6 +48,15 @@ class ExtractionError(RuntimeError):
     """The model's reply could not be used."""
 
 
+# Used when GEMINI_MODEL is not set (for example, when the host does not pass the variable through).
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
+
+
+def gemini_model() -> str:
+    """The model name: GEMINI_MODEL if set, otherwise the default above."""
+    return os.getenv("GEMINI_MODEL", "").strip() or DEFAULT_GEMINI_MODEL
+
+
 class AIConfigError(RuntimeError):
     """The AI is configured with a key but not a model."""
 
@@ -126,9 +135,7 @@ def extract_case_fields(story: str, names: list[str] | None = None) -> dict:
     if not api_key:
         return _sample_response(story)
 
-    model = os.getenv("GEMINI_MODEL", "").strip()
-    if not model:
-        raise AIConfigError("GEMINI_MODEL is not set")
+    model = gemini_model()
 
     codes = make_codes(names or [])
     payload = prepare_request([INSTRUCTIONS, story], codes)

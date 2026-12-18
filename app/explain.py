@@ -106,9 +106,7 @@ def _check_reply(raw: Any, number: Optional[str]) -> str:
 
 def _ask_gemini(rule: dict, result: Any, today: date) -> str:
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
-    model = os.getenv("GEMINI_MODEL", "").strip()
-    if not model:
-        raise ai.AIConfigError("GEMINI_MODEL is not set")
+    model = ai.gemini_model()
 
     facts = (
         f"Deadline: {rule['title']}\n"

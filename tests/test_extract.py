@@ -176,12 +176,13 @@ def test_non_object_json_from_model_gives_502(with_key, monkeypatch):
     assert response.status_code == 502
 
 
-def test_key_without_model_gives_503(monkeypatch):
+def test_key_without_model_uses_the_default_model(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "test-key-not-real")
     monkeypatch.delenv("GEMINI_MODEL", raising=False)
-    _use_stub(monkeypatch, StubModels(reply_text="{}"))
-    response = client.post("/cases/extract", json={"story": "A story."})
-    assert response.status_code == 503
+    stub = StubModels(reply_text="{}")
+    _use_stub(monkeypatch, stub)
+    client.post("/cases/extract", json={"story": "A story."})
+    assert stub.calls[0]["model"] == ai.DEFAULT_GEMINI_MODEL
 
 
 def test_names_come_back_in_the_fields(with_key, monkeypatch):

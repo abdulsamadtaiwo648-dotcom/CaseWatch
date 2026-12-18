@@ -148,10 +148,10 @@ def test_reply_that_is_not_json_is_refused(stub_gemini):
     assert _draft(_case_id()).status_code == 502
 
 
-def test_missing_model_is_503_when_the_key_is_set(monkeypatch):
+def test_missing_model_uses_the_default_model(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "test-key-not-real")
     monkeypatch.delenv("GEMINI_MODEL", raising=False)
-    assert _draft(_case_id()).status_code == 503
+    assert ai.gemini_model() == ai.DEFAULT_GEMINI_MODEL
 
 
 # --- law text missing from /laws -----------------------------------------------
