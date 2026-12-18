@@ -106,9 +106,7 @@ def choose_rule(results: list, rule_id: Optional[str], rule_list: Optional[list]
 
 def _ask_gemini(rule: dict, result: Any, today: date) -> tuple[str, str]:
     """Returns (office key, draft text)."""
-    model = os.getenv("GEMINI_MODEL", "").strip()
-    if not model:
-        raise ai.AIConfigError("GEMINI_MODEL is not set")
+    model = ai.gemini_model()
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
 
     facts = (

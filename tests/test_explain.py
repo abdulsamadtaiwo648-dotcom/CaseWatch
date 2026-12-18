@@ -188,8 +188,8 @@ def test_unknown_rule_is_404():
     assert response.status_code == 404
 
 
-def test_missing_gemini_model_is_503_when_the_key_is_set(monkeypatch):
-    monkeypatch.setenv("GEMINI_API_KEY", "test-key-not-real")
+def test_missing_gemini_model_uses_the_default_model(stub_gemini, monkeypatch):
     monkeypatch.delenv("GEMINI_MODEL", raising=False)
-    response = _explain(_case_id(), "acja_s15_2_arrest_recorded")
-    assert response.status_code == 503
+    stub = stub_gemini(_reply("Section 15 says the arrest must be recorded within 48 hours."))
+    _explain(_case_id(), "acja_s15_2_arrest_recorded")
+    assert stub.calls[0]["model"] == ai.DEFAULT_GEMINI_MODEL
