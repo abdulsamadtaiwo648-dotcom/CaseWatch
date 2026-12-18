@@ -24,6 +24,11 @@ def by_rule(results):
     return {r.rule_id: r for r in results}
 
 
+def _custody(facts, today):
+    """Only the custody rule's result, so tests do not depend on other rules that also apply."""
+    return [by_rule(evaluate(facts, today=today))["const_s35_custody_court"]]
+
+
 # --- calendar maths -------------------------------------------------------
 
 def test_add_months_simple():
@@ -46,7 +51,7 @@ def test_add_months_wraps_year():
 
 def test_custody_upcoming_when_far_from_deadline():
     facts = {"arrest_date": ARREST, "custody_status": "custody"}
-    [r] = evaluate(facts, today=date(2026, 2, 1))
+    [r] = _custody(facts, date(2026, 2, 1))
     assert r.rule_id == "const_s35_custody_court"
     assert r.deadline_date == date(2026, 3, 10)
     assert r.status == UPCOMING
@@ -55,28 +60,28 @@ def test_custody_upcoming_when_far_from_deadline():
 
 def test_custody_due_soon_seven_days_before_deadline():
     facts = {"arrest_date": ARREST, "custody_status": "custody"}
-    [r] = evaluate(facts, today=date(2026, 3, 3))
+    [r] = _custody(facts, date(2026, 3, 3))
     assert r.status == DUE_SOON
     assert r.days_left == 7
 
 
 def test_custody_upcoming_eight_days_before_deadline():
     facts = {"arrest_date": ARREST, "custody_status": "custody"}
-    [r] = evaluate(facts, today=date(2026, 3, 2))
+    [r] = _custody(facts, date(2026, 3, 2))
     assert r.status == UPCOMING
     assert r.days_left == 8
 
 
 def test_custody_due_soon_on_deadline_day():
     facts = {"arrest_date": ARREST, "custody_status": "custody"}
-    [r] = evaluate(facts, today=date(2026, 3, 10))
+    [r] = _custody(facts, date(2026, 3, 10))
     assert r.status == DUE_SOON
     assert r.days_left == 0
 
 
 def test_custody_passed_day_after_deadline_without_court_date():
     facts = {"arrest_date": ARREST, "custody_status": "custody"}
-    [r] = evaluate(facts, today=date(2026, 3, 11))
+    [r] = _custody(facts, date(2026, 3, 11))
     assert r.status == PASSED
     assert r.days_left == -1
 
@@ -86,7 +91,7 @@ def test_custody_passed_day_after_deadline_without_court_date():
 def test_met_when_court_date_is_on_deadline_day():
     facts = {"arrest_date": ARREST, "custody_status": "custody",
              "court_appearance_date": "2026-03-10"}
-    [r] = evaluate(facts, today=date(2026, 6, 1))
+    [r] = _custody(facts, date(2026, 6, 1))
     assert r.status == MET
     assert r.completed_on == date(2026, 3, 10)
     assert r.days_left is None
@@ -95,7 +100,7 @@ def test_met_when_court_date_is_on_deadline_day():
 def test_met_late_when_court_date_is_after_deadline():
     facts = {"arrest_date": ARREST, "custody_status": "custody",
              "court_appearance_date": "2026-03-11"}
-    [r] = evaluate(facts, today=date(2026, 6, 1))
+    [r] = _custody(facts, date(2026, 6, 1))
     assert r.status == MET_LATE
     assert r.deadline_date == date(2026, 3, 10)
     assert r.completed_on == date(2026, 3, 11)
@@ -104,13 +109,13 @@ def test_met_late_when_court_date_is_after_deadline():
 def test_completion_overrides_passed_status():
     facts = {"arrest_date": ARREST, "custody_status": "custody",
              "court_appearance_date": "2026-03-05"}
-    [r] = evaluate(facts, today=date(2026, 3, 20))
+    [r] = _custody(facts, date(2026, 3, 20))
     assert r.status == MET
 
 
 def test_date_objects_are_accepted_as_well_as_iso_strings():
     facts = {"arrest_date": date(2026, 1, 10), "custody_status": "custody"}
-    [r] = evaluate(facts, today=date(2026, 2, 1))
+    [r] = _custody(facts, date(2026, 2, 1))
     assert r.deadline_date == date(2026, 3, 10)
 
 
@@ -128,7 +133,7 @@ def test_bail_uses_three_months_and_custody_rule_is_skipped():
 
 def test_no_custody_status_means_no_custody_or_bail_rule():
     facts = {"arrest_date": ARREST}
-    assert by_rule(evaluate(facts, today=date(2026, 2, 1))).keys() == set()
+    assert set(by_rule(evaluate(facts, today=date(2026, 2, 1)))) == {"acja_s15_2_arrest_recorded"}
 
 
 # --- ACJA s.296 remand rule (14 days) --------------------------------------
@@ -158,7 +163,7 @@ def test_remand_met_late_when_reviewed_after_14_days():
 
 def test_missing_anchor_gives_unknown_with_no_date():
     facts = {"custody_status": "custody"}  # no arrest_date
-    [r] = evaluate(facts, today=date(2026, 2, 1))
+    [r] = _custody(facts, date(2026, 2, 1))
     assert r.status == UNKNOWN
     assert r.deadline_date is None
     assert r.days_left is None
@@ -198,6 +203,8 @@ def test_real_rules_file_loads_and_every_rule_is_unverified():
     assert ids == {
         "const_s35_custody_court",
         "const_s35_bail_court",
+        "acja_s15_2_arrest_recorded",
+        "acja_s30_1_police_bail",
         "acja_s296_remand_14_days",
         "acja_s296_2_extension",
         "acja_s296_4_show_cause_after_first_order",
@@ -210,7 +217,7 @@ def test_real_rules_file_loads_and_every_rule_is_unverified():
 
 def test_unverified_flag_is_reported_in_results():
     facts = {"arrest_date": ARREST, "custody_status": "custody"}
-    [r] = evaluate(facts, today=date(2026, 2, 1))
+    [r] = _custody(facts, date(2026, 2, 1))
     assert r.verified is False
     assert r.source.startswith("Constitution")
 
@@ -305,3 +312,41 @@ def test_no_chain_rules_when_no_longer_on_remand():
              "acja_s296_6_release"}
     assert "acja_s296_remand_14_days" in ids  # the first-order rule still applies
     assert ids & chain == set()
+
+
+# --- s.15(2) arrest recorded and s.30(1) police bail -----------------------
+
+def test_s15_arrest_record_met_within_two_days():
+    facts = {"arrest_date": "2026-03-01", "arrest_recorded_date": "2026-03-02"}
+    results = by_rule(evaluate(facts, today=date(2026, 3, 5)))
+    assert results["acja_s15_2_arrest_recorded"].deadline_date == date(2026, 3, 3)
+    assert results["acja_s15_2_arrest_recorded"].status == MET
+
+
+def test_s15_arrest_record_passed_when_no_record_date_after_two_days():
+    facts = {"arrest_date": "2026-03-01"}
+    results = by_rule(evaluate(facts, today=date(2026, 3, 4)))
+    assert results["acja_s15_2_arrest_recorded"].status == PASSED
+
+
+def test_s30_police_bail_only_applies_to_non_capital_offences():
+    base = {"arrest_date": "2026-03-01"}
+    capital = by_rule(evaluate({**base, "capital_offence": True}, today=date(2026, 3, 2)))
+    assert "acja_s30_1_police_bail" not in capital
+    non_capital = by_rule(evaluate({**base, "capital_offence": False}, today=date(2026, 3, 2)))
+    assert non_capital["acja_s30_1_police_bail"].deadline_date == date(2026, 3, 2)
+
+
+def test_s30_police_bail_met_when_taken_to_court_or_bailed():
+    facts = {"arrest_date": "2026-03-01", "capital_offence": False,
+             "police_bail_or_court_date": "2026-03-02"}
+    results = by_rule(evaluate(facts, today=date(2026, 3, 5)))
+    assert results["acja_s30_1_police_bail"].status == MET
+
+
+def test_every_acja_rule_quotes_its_section_with_a_pdf_page():
+    acja = [r for r in load_rules(RULES_PATH) if r["source"].startswith("Administration of Criminal Justice Act")]
+    assert len(acja) == 8  # s.15(2), s.30(1) and six s.296 steps
+    for rule in acja:
+        assert rule["quote"].strip(), rule["id"]
+        assert "PDF page" in rule["quote_source"], rule["id"]

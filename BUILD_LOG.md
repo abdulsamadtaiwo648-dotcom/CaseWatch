@@ -156,6 +156,28 @@ add the remaining s.296 steps as rules
 
 ---
 
+### Task 6: ACJA rules written from the key-sections summary, with quotes
+
+**Time:** Fri 12:31 UTC
+
+**Prompt I gave the agent:**
+
+```
+Use laws/acja-2015-key-sections.md to write the rules in rules.json, all marked unverified, and quote these sections in the explanations.
+```
+
+**What the agent produced:** `laws/acja-2015-key-sections.md` (the summary, with the one sentence naming a person removed). `rules.json`: two new unverified rules from the summary, s.15(2) arrest recorded within 48 hours (2 days) and s.30(1) police bail within 24 hours (1 day, non-capital only, needs `capital_offence: false`). Each ACJA rule now has a `quote` and `quote_source` (section and PDF page). The s.6(2) next-of-kin rule was not written: it has no fixed deadline. The quotes are stored in rules.json for the explanation step; the explanation feature itself is not built yet.
+
+**How I tested it:** Confirmed s.15(2) (line 1558) and s.30(1) (line 1853) in `laws/acja-2015-ocr.txt`. `.venv/bin/python -m pytest -v`: first run 13 failed, because the new s.15(2) rule adds a second result for any case with an arrest date. Fixed by selecting the custody rule by ID in those tests. Added 5 tests; **46 passed in 0.12s**.
+
+**Result:** worked
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -163,6 +185,8 @@ The judges want to see that I checked the agent's work. Record each real mistake
 | Task | What the agent got wrong | How I found it | How it was fixed |
 | --- | --- | --- | --- |
 | 2 | The ACJA s.296 rule had empty `applies_when`, so it ran for every case. Any case with no remand order got an extra `unknown` result. 12 tests failed. | Pytest output on the first run | Added a `"*"` condition meaning "fact must be present", set the ACJA rule to require `remand_order_date`, and re-ran: 24 passed. |
+| 5 | The s.296(5) rule's note said it applies only after an extension, but its `applies_when` only checks `still_on_remand`. The law applies it after any show-cause hearing. | Re-reading the rule against the key-sections summary in task 6 | Note rewritten to match the rule and the law. |
+| 6 | Adding the s.15(2) rule gave a second result for every case with an arrest date, so 13 tests that unpacked a single result failed. I also miscounted the expected ACJA rules (9, not 8). | Pytest output on the first run; count assertion failure | Custody tests now select the custody rule by ID; count corrected to 8. Re-run: 46 passed. |
 | | | | |
 
 ## Testing summary
@@ -198,3 +222,4 @@ One line per task, added as work happens.
 | Fri 12:12 UTC | Task 3: SQLite Case model and sample seed (32 tests passing) | worked |
 | Fri 12:19 UTC | Task 4: ACJA 2015 text added to /laws; s.296 rule checked (still unverified) | worked |
 | Fri 12:24 UTC | Task 5: remaining s.296 steps added as chained rules (41 tests passing) | worked |
+| Fri 12:31 UTC | Task 6: ACJA rules from key-sections summary, with quotes (46 tests passing) | worked |

@@ -1,5 +1,5 @@
 {
-  "_note": "Legal deadlines live here, not in code. Every rule is unverified until a lawyer has checked it against the law text in /laws.",
+  "_note": "Legal deadlines live here, not in code. Every rule is unverified until a lawyer has checked it against the law text in /laws. Quotes come from laws/acja-2015-key-sections.md and must be checked against the original PDF.",
   "rules": [
     {
       "id": "const_s35_custody_court",
@@ -24,6 +24,32 @@
       "completed_by": "court_appearance_date"
     },
     {
+      "id": "acja_s15_2_arrest_recorded",
+      "title": "Arrest recorded within 48 hours",
+      "source": "Administration of Criminal Justice Act 2015, s.15(2) (federal courts and FCT)",
+      "verified": false,
+      "note": "UNVERIFIED. 48 hours is stored as 2 days, so the check is at day level and only approximate. 'arrest_recorded_date' is the date the arrest was entered in the record. No record date in the facts gives 'passed' once the deadline has gone, which may mean the family does not know rather than that the record is missing.",
+      "applies_when": {"arrest_date": "*"},
+      "anchor": "arrest_date",
+      "deadline": {"days": 2},
+      "completed_by": "arrest_recorded_date",
+      "quote": "The process of recording in subsection (1) of this section shall be concluded within a reasonable time of the arrest of the suspect, but not exceeding 48 hours.",
+      "quote_source": "laws/acja-2015-key-sections.md, Section 15(2), PDF page 19 (OCR; check against the PDF)"
+    },
+    {
+      "id": "acja_s30_1_police_bail",
+      "title": "Police bail considered within 24 hours (non-capital offence, if not taken to court)",
+      "source": "Administration of Criminal Justice Act 2015, s.30(1) (federal courts and FCT)",
+      "verified": false,
+      "note": "UNVERIFIED. Applies only when the offence is not punishable with death; the family must set capital_offence to false. 24 hours is stored as 1 day, so the check is at day level and only approximate. Met when the suspect is taken to court or released on police bail.",
+      "applies_when": {"arrest_date": "*", "capital_offence": false},
+      "anchor": "arrest_date",
+      "deadline": {"days": 1},
+      "completed_by": "police_bail_or_court_date",
+      "quote": "Where a suspect has been taken into police custody without a warrant for an offence other than an offence punishable with death, an officer in charge of a police station shall inquire into the case and release the suspect arrested on bail subject to subsection (2) of this section, and where it will not be practicable to bring the suspect before a court having jurisdiction with respect to the offence alleged, within 24 hours after the arrest.",
+      "quote_source": "laws/acja-2015-key-sections.md, Section 30(1), PDF page 24 (OCR; check against the PDF)"
+    },
+    {
       "id": "acja_s296_remand_14_days",
       "title": "Remand order lasts 14 days unless the court extends it",
       "source": "Administration of Criminal Justice Act 2015, s.296(1) (federal courts and FCT; Kwara's ACJL 2018 needs its own check)",
@@ -32,7 +58,9 @@
       "applies_when": {"remand_order_date": "*"},
       "anchor": "remand_order_date",
       "deadline": {"days": 14},
-      "completed_by": "remand_review_date"
+      "completed_by": "remand_review_date",
+      "quote": "Where an order of remand of the suspect is made pursuant to section 293 of this Act, the order shall be for a period not exceeding 14 days in the first instance, and the case shall be returnable within the same period.",
+      "quote_source": "laws/acja-2015-key-sections.md, Section 296(1), PDF page 141 (OCR; check against the PDF)"
     },
     {
       "id": "acja_s296_2_extension",
@@ -43,7 +71,9 @@
       "applies_when": {"still_on_remand": true},
       "anchor": {"rule": "acja_s296_remand_14_days"},
       "deadline": {"days": 14},
-      "completed_by": "second_review_date"
+      "completed_by": "second_review_date",
+      "quote": "Where, on application in writing, good cause is shown why there should be an extension of the remand period, the court may make an order for further remand of the suspect for a period not exceeding 14 days and make the proceedings returnable within the same period.",
+      "quote_source": "laws/acja-2015-key-sections.md, Section 296(2), PDF page 141 (OCR; check against the PDF)"
     },
     {
       "id": "acja_s296_4_show_cause_after_first_order",
@@ -54,7 +84,9 @@
       "applies_when": {"still_on_remand": true, "remand_extended": false, "arraignment_date": null},
       "anchor": {"rule": "acja_s296_remand_14_days"},
       "deadline": {"days": 14},
-      "completed_by": "show_cause_hearing_date"
+      "completed_by": "show_cause_hearing_date",
+      "quote": "At the expiration of the remand order made pursuant to subsection (1) or (2) of this section, and where the suspect is still remanded with his trial having not commenced, or charge having not been filed at the relevant court having jurisdiction, the court shall issue a hearing notice on [the Inspector-General of Police, the Commissioner of Police, the Attorney-General, or any relevant authority in whose custody the suspect is], and adjourn the matter within a period not exceeding 14 days of the expiration of the period of remand order … to inquire as to the position of the case and … to show cause why the suspect remanded should not be unconditionally released.",
+      "quote_source": "laws/acja-2015-key-sections.md, Section 296(4), PDF page 142 (OCR; check against the PDF)"
     },
     {
       "id": "acja_s296_4_show_cause_after_extension",
@@ -65,18 +97,22 @@
       "applies_when": {"still_on_remand": true, "remand_extended": true, "arraignment_date": null},
       "anchor": {"rule": "acja_s296_2_extension"},
       "deadline": {"days": 14},
-      "completed_by": "show_cause_hearing_date"
+      "completed_by": "show_cause_hearing_date",
+      "quote": "At the expiration of the remand order made pursuant to subsection (1) or (2) of this section, and where the suspect is still remanded with his trial having not commenced, or charge having not been filed at the relevant court having jurisdiction, the court shall issue a hearing notice on [the Inspector-General of Police, the Commissioner of Police, the Attorney-General, or any relevant authority in whose custody the suspect is], and adjourn the matter within a period not exceeding 14 days of the expiration of the period of remand order … to inquire as to the position of the case and … to show cause why the suspect remanded should not be unconditionally released.",
+      "quote_source": "laws/acja-2015-key-sections.md, Section 296(4), PDF page 142 (OCR; check against the PDF)"
     },
     {
       "id": "acja_s296_5_final_extension",
       "title": "Final extension (up to 14 days) for arraignment after the show-cause hearing",
       "source": "Administration of Criminal Justice Act 2015, s.296(5) (federal courts and FCT)",
       "verified": false,
-      "note": "UNVERIFIED. Runs from the show-cause hearing date, not from the hearing-notice deadline. Only applies if the court has extended the remand; the court's decision on the extension must be recorded in the facts.",
+      "note": "UNVERIFIED. Runs from the show-cause hearing date, not from the hearing-notice deadline. Applies after the show-cause hearing whether the remand was extended or not, provided the suspect is still on remand. 'show_cause_hearing_date' must be recorded in the facts before this rule can give a date.",
       "applies_when": {"still_on_remand": true},
       "anchor": "show_cause_hearing_date",
       "deadline": {"days": 14},
-      "completed_by": "arraignment_date"
+      "completed_by": "arraignment_date",
+      "quote": "Where [they] show good cause … the court: (a) may extend the remand of the suspect for a final period not exceeding 14 days for the suspect to be arraigned for trial before an appropriate court …",
+      "quote_source": "laws/acja-2015-key-sections.md, Section 296(5), PDF page 142 (OCR; check against the PDF)"
     },
     {
       "id": "acja_s296_6_release",
@@ -87,7 +123,9 @@
       "applies_when": {"still_on_remand": true, "arraignment_date": null},
       "anchor": {"rule": "acja_s296_5_final_extension"},
       "deadline": {"days": 0},
-      "completed_by": "release_date"
+      "completed_by": "release_date",
+      "quote": "Where a good cause is not shown for the continued remand of the suspect pursuant to subsection (4) of this section, or where the suspect is still on remand custody after the expiration of the extended period under subsection (5), the court shall, with or without an application to that effect, discharge the suspect and the suspect shall be immediately released from custody.",
+      "quote_source": "laws/acja-2015-key-sections.md, Section 296(6), PDF page 142–143 (OCR; check against the PDF)"
     }
   ]
 }
