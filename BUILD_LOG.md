@@ -706,6 +706,50 @@ run ist on vercel
 
 ---
 
+### Task 25: Bugs found while testing the live site (not yet fixed)
+
+**Time:** Fri 22:04 UTC
+
+**Found by:** the user, testing the Vercel site. Logged as open bugs. No fix in this entry.
+
+**Prompt I gave the agent:**
+
+```
+1. A saved case disappears. I confirmed a case, and the server saved it and calculated its clock, but the screen then said "No case yet" and My cases was empty. The case list call (`GET /cases`) came back empty right after the save, while the clock call for case 1 worked fine. Two likely causes:
+
+* The list hides sample cases, and every demo case is saved as a sample.
+* Vercel doesn't keep SQLite data. Each request can hit a fresh server with its own temporary database, so saved cases vanish. This will also bite you during the live demo.
+
+2. "Arrest recorded within 48 hours" shows Passed, 2 days overdue, even though nobody entered a record date. Same issue as before, in reverse: a family can't know this, so with no date it should show "Unknown: ask the police station", not Passed.
+Should fix
+3. "Monday night" wasn't turned into a date. Gemini left the arrest date empty because it doesn't know today's date. Send today's date with the request so it can work out "Monday" = 14 Dec.
+4. "Tanke" was put in "Place held". In the story, Tanke is where he was arrested, not where he's held. Add a separate "place of arrest" field, or tell Gemini to leave "place held" empty unless the story says where the person is now.
+5. The case code reads "SAMPLE-1797631271469". Use a short code like KW-0142 so it looks right on stage.
+
+log tis as a bug i found wile testing
+```
+
+**Bugs, as reported:**
+
+| # | Bug | Expected | Status |
+| --- | --- | --- | --- |
+| 1a | A saved case does not appear in My cases; `GET /cases` returns an empty list right after the save. The clock call for the same case works. | The saved case is listed. | Open. Cause: `GET /cases` on `main` lists only the database's cases, and the list may come from a different server instance. PR #10 adds the samples to the list and keeps a just-saved case on screen, but does not fix storage. |
+| 1b | Saved cases are lost between requests on Vercel: the database is in `/tmp`, and each request can reach a new instance. | Cases persist. | Open. Needs a hosted database (Turso or Vercel Postgres). Not started. |
+| 2 | "Arrest recorded within 48 hours" shows Passed, 2 days overdue, with no record date entered. | With no record date, shows "Unknown: ask the police station". | Open. The rule for this exists in `frontend/src/lib/milestones.ts` (Task 17). The reported result suggests it is not applied on the live site. Needs checking against the deployed build. |
+| 3 | "Monday night" was not turned into a date, so the arrest date was left empty. The request does not include today's date. | The date is worked out from today's date (for example, Monday = 14 December). | Open. |
+| 4 | "Tanke" (where the man was arrested) was put in "Place held". | Arrest location and place held are separate, or "Place held" stays empty unless the story says where the person is now. | Open. |
+| 5 | The case code is `SAMPLE-` followed by a long timestamp. | A short code such as `KW-0142`. | Open. |
+
+**Result:** five bugs and one follow-up recorded, all open. Nothing was changed in the code in this entry.
+
+**What the agent changed myself:** none.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none saved to the repository_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
