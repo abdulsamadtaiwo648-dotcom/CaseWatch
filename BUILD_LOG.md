@@ -112,6 +112,28 @@ Add the SQLite Case model and seed 3 made-up sample cases from data/sample_cases
 
 ---
 
+### Task 4: Add ACJA 2015 text to /laws and check the s.296 rule
+
+**Time:** Fri 12:19 UTC
+
+**Prompt I gave the agent:**
+
+```
+Read the uploaded ACJA 2015 files: the full OCR text and the key-sections summary.
+```
+
+**What the agent produced:** `laws/acja-2015-ocr.txt` (full OCR text of the ACJA 2015). `laws/SOURCES.md` updated: ACJA marked as added as OCR text, scope noted as federal courts and FCT only. `rules.json`: the s.296 rule's source now says s.296(1) and federal scope; its note says the Kwara ACJL equivalent still needs checking. The rule stays `verified: false`. The key-sections summary was **not** saved to the repo: its commentary names a person ("Dele's case"), and CLAUDE.md forbids real names in the repo.
+
+**How I tested it:** Searched the OCR text for s.296 and read PDF pages 141–142: s.296(1) (14 days, first instance) and s.296(2) (14-day extension on written application) match the rule. `.venv/bin/python -m pytest -q`: **32 passed in 0.06s**. `rules.json` parses.
+
+**Result:** worked
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -152,3 +174,4 @@ One line per task, added as work happens.
 | Fri 12:01 UTC | Task 1: project skeleton from README layout | worked |
 | Fri 12:02 UTC | Task 2: rules engine for legal deadlines (24 tests passing) | worked |
 | Fri 12:12 UTC | Task 3: SQLite Case model and sample seed (32 tests passing) | worked |
+| Fri 12:19 UTC | Task 4: ACJA 2015 text added to /laws; s.296 rule checked (still unverified) | worked |

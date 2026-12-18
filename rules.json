@@ -26,9 +26,9 @@
     {
       "id": "acja_s296_remand_14_days",
       "title": "Remand order lasts 14 days unless the court extends it",
-      "source": "Administration of Criminal Justice Act 2015, s.296",
+      "source": "Administration of Criminal Justice Act 2015, s.296(1) (federal courts and FCT; Kwara's ACJL 2018 needs its own check)",
       "verified": false,
-      "note": "UNVERIFIED. The 14-day limit is taken from the README, not yet checked against the law text. 'Remand review date' means the date the court extended the remand or the person was brought back before it.",
+      "note": "UNVERIFIED. The 14-day limit matches s.296(1) in the OCR text in /laws, but the OCR has not been checked against the original PDF, and ACJA does not apply in Kwara state courts. Confirm the Kwara ACJL equivalent before relying on this. 'Remand review date' means the date the court extended the remand or the person was brought back before it.",
       "applies_when": {"remand_order_date": "*"},
       "anchor": "remand_order_date",
       "deadline": {"days": 14},
