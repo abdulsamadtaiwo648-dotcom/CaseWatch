@@ -21,16 +21,22 @@ interface Props {
   setStory: (s: string) => void;
   attachment: string;
   setAttachment: (name: string) => void;
+  names: string;
+  setNames: (text: string) => void;
   voiceEnabled: boolean;
   onExtracted: (result: Extraction) => void;
   notice: string;
   setNotice: (text: string) => void;
 }
 
+function namesList(text: string): string[] {
+  return text.split(",").map((s) => s.trim()).filter(Boolean);
+}
+
 const READING_STEPS = ["Finding the arrest date", "Finding where they are held", "Checking the charge"];
 
 export default function StartScreen(props: Props) {
-  const { step, relation, setRelation, story, setStory, attachment, setAttachment, voiceEnabled, onExtracted, notice, setNotice } = props;
+  const { step, relation, setRelation, story, setStory, attachment, setAttachment, names, setNames, voiceEnabled, onExtracted, notice, setNotice } = props;
   const [reading, setReading] = useState(false);
   const [progress, setProgress] = useState(0);
   const [recording, setRecording] = useState(false);
@@ -53,7 +59,7 @@ export default function StartScreen(props: Props) {
     const controller = new AbortController();
     abort.current = controller;
     try {
-      const result = await extractStory(story, [], controller.signal);
+      const result = await extractStory(story, namesList(names), controller.signal);
       if (controller.signal.aborted) return;
       setProgress(2);
       onExtracted(result);
@@ -92,7 +98,7 @@ export default function StartScreen(props: Props) {
       setBusy(true);
       try {
         const blob = new Blob(chunks, { type: mediaRecorder.mimeType || "audio/webm" });
-        const result = await transcribeRecording(blob, []);
+        const result = await transcribeRecording(blob, namesList(names));
         if (result.transcript) setStory(result.transcript);
         if (result.extraction) onExtracted(result.extraction);
         else setNotice("No speech was heard in the recording.");
@@ -159,6 +165,13 @@ export default function StartScreen(props: Props) {
             onChange={(e) => { setStory(e.target.value); setNotice(""); }}
             placeholder={`Example: ${SAMPLE_STORY}`}
             className={`${field} min-h-[108px] resize-y bg-[#fafbf9] leading-relaxed`} />
+        </div>
+
+        <div className="mt-5">
+          <label htmlFor="names" className="text-base font-semibold">Names of people in the account</label>
+          <p id="names-help" className="mb-2 text-base leading-snug text-muted">Write each name, separated by commas. Names are replaced with codes before anything is sent to the AI. Names you do not list are not removed.</p>
+          <input id="names" aria-describedby="names-help" value={names} onChange={(e) => setNames(e.target.value)} placeholder="e.g. Tunde Ayodele, Grace Eze"
+            className="w-full rounded-xl border border-[#cbd5d7] bg-white px-4 py-3 text-base text-ink placeholder:text-[#566476]" />
         </div>
 
         <div className="mt-2 grid grid-cols-2 gap-2.5">

@@ -51,6 +51,7 @@ class CaseIn(BaseModel):
     court_appearance_date: Optional[date] = None
     remand_order_date: Optional[date] = None
     remand_review_date: Optional[date] = None
+    arrest_time: Optional[str] = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$", description="Time of arrest, HH:MM")
     arrest_recorded_date: Optional[date] = None
     police_bail_or_court_date: Optional[date] = None
     second_review_date: Optional[date] = None
@@ -78,6 +79,7 @@ def _case_json(case: models.Case) -> dict:
         **{name: getattr(case, name).isoformat() if getattr(case, name) else None
            for name in DATE_RESPONSE_FIELDS},
         **{name: getattr(case, name) for name in BOOL_RESPONSE_FIELDS},
+        "arrest_time": case.arrest_time,
         "is_sample": case.is_sample,
         "helper_relation": case.helper_relation,
     }

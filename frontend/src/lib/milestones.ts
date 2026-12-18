@@ -47,6 +47,12 @@ export const MILESTONES: Milestone[] = [
     summary: "Ask legal aid to check any final extension against the exact dates in the court order.",
     ruleIds: ["acja_s296_5_final_extension"],
   },
+  {
+    title: "Release",
+    period: "",
+    summary: "If no good cause is shown, or the person is still on remand after the final extension, the person may have to be released. Ask legal aid to check the dates in the court orders.",
+    ruleIds: ["acja_s296_6_release"],
+  },
 ];
 
 export interface MilestoneView {
@@ -83,6 +89,10 @@ function missingReason(index: number, kase: SavedCase): string {
         : "Not started: we need to know if the charge is punishable by death.";
     case 2:
       return "Not started: we need the remand order date";
+    case 6:
+      return kase.still_on_remand === null
+        ? "Not started: we need to know if the person is still on remand."
+        : "Not started: no release date on the record.";
     case 3:
       return kase.still_on_remand === null
         ? "Not started: we need to know if the person is still on remand."

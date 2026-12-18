@@ -27,6 +27,7 @@ export interface SavedCase {
   case_code: string;
   custody_status: "custody" | "bail";
   arrest_date: string | null;
+  arrest_time: string | null;
   court_appearance_date: string | null;
   remand_order_date: string | null;
   remand_review_date: string | null;

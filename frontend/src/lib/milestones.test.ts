@@ -5,7 +5,7 @@ import type { Clock, ClockDeadline, SavedCase } from "../types";
 function kase(overrides: Partial<SavedCase> = {}): SavedCase {
   return {
     id: 1, case_code: "SAMPLE-T-1", custody_status: "custody",
-    arrest_date: "2026-03-03", court_appearance_date: null, remand_order_date: null, remand_review_date: null,
+    arrest_date: "2026-03-03", arrest_time: null, court_appearance_date: null, remand_order_date: null, remand_review_date: null,
     arrest_recorded_date: null, police_bail_or_court_date: null, second_review_date: null,
     show_cause_hearing_date: null, arraignment_date: null, release_date: null,
     capital_offence: null, still_on_remand: null, remand_extended: null,
@@ -80,5 +80,20 @@ describe("the other steps", () => {
     ]));
     expect(views[4].status).toBe("Due soon");
     expect(views[4].detail).toBe("2 days left");
+  });
+});
+
+describe("step 8: release", () => {
+  it("is a seventh step, drawn from the release rule", () => {
+    const views = buildMilestones(kase(), clock([deadline("acja_s296_6_release", { status: "upcoming", days_left: 30 })]));
+    expect(views).toHaveLength(7);
+    expect(views[6].title).toBe("Release");
+    expect(views[6].ruleId).toBe("acja_s296_6_release");
+  });
+
+  it("says why it is not started when the release rule does not apply", () => {
+    const views = buildMilestones(kase({ still_on_remand: true }), clock([]));
+    expect(views[6].status).toBe("Not started");
+    expect(views[6].detail).toBe("Not started: no release date on the record.");
   });
 });

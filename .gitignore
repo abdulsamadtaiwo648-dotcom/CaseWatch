@@ -22,4 +22,3 @@ keys.txt
 
 # Frontend build output and packages
 frontend/node_modules/
-frontend/dist/

@@ -623,6 +623,43 @@ switch the backend to serve the React build
 
 ---
 
+### Task 20: Fix the open items from the PR description
+
+**Time:** Fri 20:55 UTC
+
+**Prompt I gave the agent:**
+
+```
+fix all wat is meant to fix
+```
+
+**What was fixed:**
+1. **Names are sent for redaction.** The Start screen has a names field, and its names go with the story and with a recording. The page says that names not listed are not removed. A name not written in the field can still reach Gemini, so this is a partial fix.
+2. **Release step.** The clock has a seventh step, from the release rule. When the rule does not apply, it says "Not started: we need to know if the person is still on remand" or "Not started: no release date on the record."
+3. **Arrest time.** An optional time of arrest (HH:MM) is on the confirm form and is stored with the case. The rules still use dates, so no deadline changes.
+4. **Invented person codes in drafts.** No person codes are sent to the drafter, so a `[PERSON-n]` in a reply is invented. It is now replaced with "[name of person held]".
+
+**Still open, and why:**
+- **Vercel:** the repo has no Vercel configuration, and the project settings are not available here. The settings are needed before this can be fixed.
+- **Constitution s.35 law text:** not in `/laws`. It needs a plain-text copy.
+- **Kwara ACJL 2018:** not in `/laws`. It needs the text, and a lawyer to check it.
+- **Lawyer review:** every rule is still marked unverified.
+- **Record and Listen:** not tested live, because that spends YarnGPT credits.
+- **A real phone:** not tested.
+
+**How I tested it:**
+- `python -m pytest -q`: **178 passed in 2.04s** (the drafter test and the arrest-time tests were added).
+- `npx tsc --noEmit`: no errors. `npx vitest run`: **16 passed** (the release step tests were added).
+- `npm run build`: passes. The backend on port 8000, sample mode: the names field and the time field are present, the clock shows seven steps, and there are no page errors.
+
+**Result:** partly worked. Four items fixed, the rest needs input from you or a lawyer.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none saved to the repository_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.

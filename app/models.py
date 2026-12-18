@@ -9,6 +9,7 @@ Uses the standard library sqlite3 module, so no extra dependency is needed.
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from dataclasses import dataclass
 from datetime import date
@@ -56,10 +57,12 @@ DATE_FIELDS = (
     "arraignment_date",
     "release_date",
 )
+# Time of arrest, HH:MM, for the family's record. The rules work in dates, so this does not change a deadline.
+ARREST_TIME_FIELD = "arrest_time"
 # Yes/no facts the rules read. None means not yet known, so a rule that needs it does not apply.
 BOOL_FIELDS = ("capital_offence", "still_on_remand", "remand_extended")
 # Columns added to databases made before they existed.
-EXTRA_COLUMNS = {"helper_relation": "TEXT", **{name: "TEXT" for name in DATE_FIELDS if name not in (
+EXTRA_COLUMNS = {"helper_relation": "TEXT", ARREST_TIME_FIELD: "TEXT", **{name: "TEXT" for name in DATE_FIELDS if name not in (
     "arrest_date", "court_appearance_date", "remand_order_date", "remand_review_date")},
     **{name: "INTEGER" for name in BOOL_FIELDS}}
 
@@ -83,6 +86,7 @@ class Case:
     remand_extended: Optional[bool] = None
     is_sample: bool = True
     helper_relation: Optional[str] = None
+    arrest_time: Optional[str] = None
     id: Optional[int] = None
 
     def facts(self) -> dict:
@@ -121,6 +125,14 @@ def _parse_optional_date(value) -> Optional[str]:
     return date.fromisoformat(value).isoformat()  # raises ValueError if not an ISO date
 
 
+def _parse_optional_time(value) -> Optional[str]:
+    if value is None or value == "":
+        return None
+    if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(value)):
+        raise ValueError("arrest_time must be a time as HH:MM")
+    return str(value)
+
+
 def _bool_to_db(value: Optional[bool]) -> Optional[int]:
     return None if value is None else (1 if value else 0)
 
@@ -136,8 +148,9 @@ def insert_case(conn: sqlite3.Connection, case: Case) -> bool:
         "helper_relation": case.helper_relation,
         **{name: _parse_optional_date(getattr(case, name)) for name in DATE_FIELDS},
         **{name: _bool_to_db(getattr(case, name)) for name in BOOL_FIELDS},
+        ARREST_TIME_FIELD: _parse_optional_time(case.arrest_time),
     }
-    names = ["case_code", "custody_status", "is_sample", "helper_relation", *DATE_FIELDS, *BOOL_FIELDS]
+    names = ["case_code", "custody_status", "is_sample", "helper_relation", *DATE_FIELDS, *BOOL_FIELDS, ARREST_TIME_FIELD]
     placeholders = ", ".join(f":{name}" for name in names)
     cursor = conn.execute(
         f"INSERT OR IGNORE INTO cases ({', '.join(names)}) VALUES ({placeholders})",
@@ -156,6 +169,7 @@ def _row_to_case(row: sqlite3.Row) -> Case:
         helper_relation=row["helper_relation"],
         **{name: date.fromisoformat(row[name]) if row[name] else None for name in DATE_FIELDS},
         **{name: None if row[name] is None else bool(row[name]) for name in BOOL_FIELDS},
+        arrest_time=row[ARREST_TIME_FIELD],
     )
 
 
