@@ -196,3 +196,37 @@ def test_acja_draft_with_gemini_starts_with_the_scope_note(stub_gemini):
 def test_scope_note_is_not_added_outside_the_acja():
     rule = {"source": "Constitution of the Federal Republic of Nigeria 1999, s.35(4)(a)"}
     assert drafting.add_scope_note("Dear sir", rule) == "Dear sir"
+
+
+def test_auto_choice_skips_a_passed_deadline_with_no_law_text():
+    # On 10 May the Constitution's 2-month custody rule has passed, but its law text is not in /laws.
+    # The ACJA arrest-recording rule has also passed and has law text, so that one is drafted.
+    data = _draft(_case_id(), today="2026-05-10").json()
+    assert data["rule_id"] == "acja_s15_2_arrest_recorded"
+    assert data["law_text_available"] is True
+    assert data["draft"] is not None
+
+
+def test_only_passed_deadlines_without_law_text_gives_a_clear_refusal():
+    # Only a Constitution deadline has passed, and its law text is not in /laws.
+    rule = RULES["const_s35_custody_court"]
+    result = rules.DeadlineResult(
+        rule_id=rule["id"], title=rule["title"], source=rule["source"], verified=False,
+        deadline_date=rules.date(2026, 5, 3), status=rules.PASSED, completed_on=None, days_left=-7,
+    )
+    with pytest.raises(ValueError, match="law text"):
+        drafting.choose_rule([result], None, [rule])
+
+
+def test_ai_outage_is_a_readable_502_not_a_server_error(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key-not-real")
+    monkeypatch.setenv("GEMINI_MODEL", "test-model")
+
+    class BusyModels:
+        def generate_content(self, model, contents, config):
+            raise RuntimeError("503 UNAVAILABLE")
+
+    monkeypatch.setattr(ai, "_make_client", lambda api_key: StubClient(BusyModels()))
+    response = _draft(_case_id(code="SAMPLE-DRAFT-BUSY"))
+    assert response.status_code == 502
+    assert "busy" in response.json()["detail"]

@@ -178,7 +178,7 @@ def draft_deadline_request(case_id: int, body: Optional[DraftIn] = None, today: 
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     try:
-        result = drafting.choose_rule(results, body.rule_id if body else None)
+        result = drafting.choose_rule(results, body.rule_id if body else None, rules.load_rules())
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:

@@ -498,10 +498,8 @@
       warnings.append(p);
     });
     if (!data.law_text_available) {
-      $("draft-text").value = "";
-      $("draft-text").placeholder = data.reason;
-      $("placeholders").textContent = "";
-      $("action-label").textContent = data.notice;
+      $("action-body").hidden = true;
+      $("action-error").textContent = data.reason;
       return;
     }
     $("draft-text").value = data.draft;

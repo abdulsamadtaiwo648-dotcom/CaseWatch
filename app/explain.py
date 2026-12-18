@@ -122,11 +122,14 @@ def _ask_gemini(rule: dict, result: Any, today: date) -> str:
     from google.genai import types
 
     client = ai._make_client(api_key)
-    response = client.models.generate_content(
-        model=model,
-        contents=payload,
-        config=types.GenerateContentConfig(response_mime_type="application/json"),
-    )
+    try:
+        response = client.models.generate_content(
+            model=model,
+            contents=payload,
+            config=types.GenerateContentConfig(response_mime_type="application/json"),
+        )
+    except Exception as exc:
+        raise ExplainError(ai.AI_BUSY) from exc
     try:
         raw = json.loads(response.text or "")
     except json.JSONDecodeError as exc:

@@ -413,6 +413,44 @@ Build it
 
 ---
 
+### Task 15: Done when: a typed story becomes a finished draft on a phone browser
+
+**Time:** Fri 15:28 UTC
+
+**Prompt I gave the agent:**
+
+```
+Done when: you can go from a typed story to a finished draft on your phone's browser.
+```
+
+**What the agent did:**
+- Ran the server with the live Gemini model from `.env` (`gemini-3.5-flash-lite`), and a Playwright browser at 390px wide, device scale 2, mobile emulation. The story was typed, made up, and named "Ade". Steps: Read the account, check the details, choose "sibling", save, look at the clock, then take action.
+- Gemini calls in the run: one extract call and one draft call.
+
+**What the run showed:**
+- Extraction read the arrest date (2026-03-03), the place (Divisional Police Station) and the charge (phone theft).
+- The clock showed two passed deadlines.
+- The draft came from `National Human Rights Commission`, with the scope note at the top, section 15 named and the days overdue (288) correct for 2026-12-18.
+- Copy worked. No page errors and no horizontal scroll.
+
+**Bugs found on the first run and fixed:**
+1. The auto-choice picked the first passed deadline, which was the Constitution custody rule. Its law text is not in `/laws`, so the endpoint returned no draft and the page stayed empty. Fix: the auto-choice now skips passed deadlines with no law text. If none has law text, the endpoint says so. The page shows that reason. Tests: `test_auto_choice_skips_a_passed_deadline_with_no_law_text` and a unit test for `choose_rule`.
+2. A Gemini 503 ("high demand") on the extract call returned a server error with a stack trace. Fix: the extract, explain and draft calls now turn any service error into a readable 502 ("The AI service did not answer. It may be busy. Wait a minute and try again."). Test: `test_ai_outage_is_a_readable_502_not_a_server_error`.
+
+**Still open, seen in the draft:**
+- The draft uses `[PERSON-1]` for the detained person. The placeholder list does not mention it, so the helper must know to replace it with the person's name.
+- The draft asks the helper to fill in the date of arrest, even though the case has it. The model does not use the facts it was given.
+
+**How I tested it:** `python -m pytest -q`: **159 passed in 1.34s**. Browser run as above, after both fixes: "errors: none", "horizontal scroll: false".
+
+**Result:** worked, with the two open points above.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none saved to the repository_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -472,6 +510,7 @@ One line per task, added as work happens.
 | Fri 12:48 UTC | Task 8: POST /cases/extract with sample fallback (83 tests passing) | worked |
 | Fri 12:57 UTC | Task 9: YarnGPT voice, Listen and Record (108 tests passing; live test not run) | partly worked |
 | Fri 14:33 UTC | Task 10: The clock, POST /cases and GET /cases/{id}/clock, samples only (120 tests passing) | worked |
+| Fri 15:28 UTC | Task 15: typed story to finished draft on a phone-sized browser, live Gemini (159 tests passing; two bugs fixed) | worked |
 | Fri 15:06 UTC | Task 14: mobile frontend, four screens, relation stored, samples-only saving (156 tests passing; browser check at 390px) | worked |
 | Fri 15:02 UTC | Task 12b: live draft check, Gemini gemini-3.5-flash-lite, one call (found missing ACJA scope note, fixed in Task 13) | worked |
 | Fri 15:01 UTC | Task 13: ACJA scope note added to drafts (150 tests passing) | worked |

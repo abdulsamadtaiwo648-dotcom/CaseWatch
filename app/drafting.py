@@ -82,13 +82,19 @@ def placeholders_in(text: str) -> list[str]:
     return found
 
 
-def choose_rule(results: list, rule_id: Optional[str]) -> Any:
-    """The result to draft for. With no rule_id, the first passed deadline. Raises ValueError or LookupError."""
+def choose_rule(results: list, rule_id: Optional[str], rule_list: Optional[list] = None) -> Any:
+    """The result to draft for. With no rule_id, the first passed deadline whose law text is in /laws.
+    Raises ValueError or LookupError."""
     if rule_id is None:
-        for result in results:
-            if result.status == rules.PASSED:
+        by_id = {r["id"]: r for r in (rule_list if rule_list is not None else rules.load_rules())}
+        passed = [r for r in results if r.status == rules.PASSED]
+        if not passed:
+            raise ValueError("no deadline has passed for this case, so there is nothing to draft")
+        for result in passed:
+            file_name, _reason = explain.check_quote(by_id[result.rule_id])
+            if file_name is not None:
                 return result
-        raise ValueError("no deadline has passed for this case, so there is nothing to draft")
+        raise ValueError("the passed deadlines have no law text in /laws yet, so there is nothing to draft")
     for result in results:
         if result.rule_id == rule_id:
             if result.status != rules.PASSED:
@@ -118,11 +124,14 @@ def _ask_gemini(rule: dict, result: Any, today: date) -> tuple[str, str]:
     from google.genai import types
 
     client = ai._make_client(api_key)
-    response = client.models.generate_content(
-        model=model,
-        contents=payload,
-        config=types.GenerateContentConfig(response_mime_type="application/json"),
-    )
+    try:
+        response = client.models.generate_content(
+            model=model,
+            contents=payload,
+            config=types.GenerateContentConfig(response_mime_type="application/json"),
+        )
+    except Exception as exc:
+        raise DraftError(ai.AI_BUSY) from exc
     try:
         raw = json.loads(response.text or "")
     except json.JSONDecodeError as exc:
