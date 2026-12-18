@@ -1,0 +1,165 @@
+// Screen 5: take action. The letter comes from POST /cases/{id}/actions/draft, the office is the one the
+// server chooses, and "Save as sent" calls POST /cases/{id}/actions/sent. The sent list is GET /cases/{id}/sent.
+import { useEffect, useState } from "react";
+import { draftRequest, listSent, markSent } from "../api";
+import Icon from "../components/Icon";
+import { AID_URL } from "../components/Chrome";
+import { formatDate } from "../lib/milestones";
+import { buildMilestones } from "../lib/milestones";
+import type { Clock, Draft, OfficeKey, SavedCase, SentRecord } from "../types";
+
+const card = "rounded-2xl border border-[#dce2e3] bg-white";
+const field = "w-full rounded-xl border border-[#cbd5d7] bg-white px-4 py-3 text-base text-ink";
+const primary = "inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-teal px-4 py-2.5 text-base font-semibold text-white transition hover:bg-[#0a6665]";
+const secondary = "inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#ccd6d8] bg-white px-2.5 py-2 text-center text-base font-semibold text-ink transition hover:bg-[#edf5f3]";
+const link = "inline-flex min-h-11 items-center gap-1.5 text-base font-semibold text-[#096c6b] underline-offset-4 hover:underline";
+
+const OFFICE_NAMES: Record<OfficeKey, string> = {
+  legal_aid: "Legal Aid Council of Nigeria",
+  court: "The court (write to the registrar)",
+  human_rights: "National Human Rights Commission",
+};
+
+function stamp(iso: string): string {
+  return `${formatDate(iso.slice(0, 10))}, ${iso.slice(11, 16)} UTC`;
+}
+
+interface Props {
+  kase: SavedCase | null;
+  clock: Clock | null;
+  index: number;
+  onBack: () => void;
+}
+
+export default function ActionScreen({ kase, clock, index, onBack }: Props) {
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [letter, setLetter] = useState("");
+  const [office, setOffice] = useState<OfficeKey | "">("");
+  const [sent, setSent] = useState<SentRecord[]>([]);
+  const [error, setError] = useState("");
+  const [status, setStatus] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  // The step the family picked on the clock, if it has passed. Otherwise the server picks the first passed step.
+  const view = kase ? buildMilestones(kase, clock)[index] : undefined;
+  const pickedRule = view && view.status === "Passed" ? view.ruleId : null;
+
+  useEffect(() => {
+    if (!kase || !clock) return;
+    let cancelled = false;
+    setDraft(null);
+    setError("");
+    setStatus("");
+    if (!clock.deadlines.some((d) => d.status === "passed")) {
+      setError("No deadline has passed yet, so there is no request to draft.");
+      return;
+    }
+    setLoading(true);
+    draftRequest(kase.id, pickedRule)
+      .then((data) => {
+        if (cancelled) return;
+        if (!data.law_text_available) { setError(data.reason ?? "No letter can be drafted for this step."); return; }
+        setDraft(data);
+        setLetter(data.draft ?? "");
+        setOffice(data.office ?? "");
+      })
+      .catch((err: Error) => { if (!cancelled) setError(err.message); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [kase, clock, pickedRule]);
+
+  useEffect(() => {
+    if (!kase) return;
+    let cancelled = false;
+    listSent(kase.id).then((r) => { if (!cancelled) setSent(r.sent); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [kase]);
+
+  if (!kase) return <section className={`${card} p-5`}><p className="text-base">No case yet.</p></section>;
+
+  async function copyLetter() {
+    try {
+      await navigator.clipboard.writeText(letter);
+      setStatus("Copied. Paste it into your message or letter.");
+    } catch {
+      setStatus("Could not copy here. Select the letter and copy it by hand.");
+    }
+  }
+
+  async function saveAsSent() {
+    if (!draft) return;
+    if (!office) { setError("Choose the office this was sent to first."); return; }
+    setError("");
+    try {
+      const record = await markSent(kase!.id, { rule_id: draft.rule_id, office, draft_text: letter });
+      setSent((prev) => [...prev, record]);
+      setStatus(`Saved as sent at ${stamp(record.sent_at)}.`);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
+
+  const officeName = draft ? draft.office_name ?? (office ? OFFICE_NAMES[office] : null) : null;
+
+  return (
+    <section className={`${card} p-4 sm:p-7`} aria-labelledby="action-title">
+      <button type="button" className={`${link} mb-2`} onClick={onBack}><Icon name="back" size={17} /> Back</button>
+      <h1 id="action-title" tabIndex={-1} className="text-[28px] leading-[1.22] font-bold tracking-[-.035em] outline-none lg:text-[32px]">Take action</h1>
+
+      <div className="mt-4 rounded-xl border border-[#d3e4de] bg-[#f1f7f4] p-4">
+        <p className="text-base font-medium text-muted">Who to contact</p>
+        <h2 className="mt-1 text-xl font-bold">{officeName ?? "Choose who to send this to"}</h2>
+        {draft?.office_note && <p className="mt-1 text-base text-muted">{draft.office_note}</p>}
+        <a href={AID_URL} target="_blank" rel="noreferrer" className={`${link} mt-1`}>Find legal aid contact details <Icon name="upRight" size={16} /></a>
+      </div>
+
+      {error && <p role="alert" className="mt-4 font-semibold text-[#af151b]">{error}</p>}
+      {loading && <p role="status" className="mt-4 text-base text-muted">Drafting…</p>}
+
+      {draft && (
+        <>
+          {draft.label && <p className="mt-4 rounded-xl bg-[#f4f4f4] p-3 text-sm">{draft.label}</p>}
+          {draft.scope_note && <p className="mt-4 rounded-xl bg-[#fff8e1] p-3 text-sm">{draft.scope_note}</p>}
+          {draft.warnings.map((w) => <p key={w} className="mt-2 text-sm text-muted">{w}</p>)}
+
+          {!draft.office && (
+            <label className="mt-4 block text-base font-semibold">
+              Office this will be sent to
+              <select className={`${field} mt-1.5`} value={office} onChange={(e) => setOffice(e.target.value as OfficeKey | "")}>
+                <option value="">Choose an office</option>
+                {draft.office_options.map((key) => <option key={key} value={key}>{OFFICE_NAMES[key]}</option>)}
+              </select>
+            </label>
+          )}
+
+          <div className={`${card} mt-4 p-3`}>
+            <label htmlFor="letter" className="block text-base font-semibold">Letter draft</label>
+            <p id="letter-help" className="mt-1 mb-2 text-sm text-muted">Check the dates and replace anything in brackets before sharing.</p>
+            <textarea id="letter" aria-describedby="letter-help" rows={14} value={letter}
+              onChange={(e) => setLetter(e.target.value)} className={`${field} min-h-[235px] resize-y leading-relaxed`} />
+            {draft.placeholders.length > 0 && <p className="mt-2 text-sm text-muted">Fill in before sending: {draft.placeholders.join(", ")}</p>}
+          </div>
+
+          <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <a className={`${primary} sm:col-span-2`} href={`https://wa.me/?text=${encodeURIComponent(letter)}`} target="_blank" rel="noreferrer">
+              <Icon name="chat" />Send by WhatsApp
+            </a>
+            <p className="text-sm text-muted sm:col-span-2">WhatsApp opens with your draft. Choose a recipient and send it there. Only save it as sent after sharing.</p>
+            <button type="button" className={secondary} onClick={copyLetter}><Icon name="copy" size={18} /> Copy</button>
+            <button type="button" className={secondary} onClick={saveAsSent}><Icon name="check" size={18} />Save as sent</button>
+          </div>
+          {status && <p role="status" className="mt-3 text-base text-muted">{status}</p>}
+        </>
+      )}
+
+      {sent.length > 0 && (
+        <div className="mt-6">
+          <h2 className="text-base font-bold">Sent</h2>
+          <ul className="mt-2 space-y-1.5 text-base text-muted">
+            {sent.map((s) => <li key={s.id}>{OFFICE_NAMES[s.office]}, {stamp(s.sent_at)}</li>)}
+          </ul>
+        </div>
+      )}
+    </section>
+  );
+}

@@ -33,7 +33,7 @@ Also add a one-line entry to the Progress section at the end of BUILD_LOG.md: ti
 
 ## Technical rules
 
-- Stack: Python, FastAPI, SQLite, Google Gemini API, plain HTML/CSS/JS frontend (mobile-first).
+- Stack: Python, FastAPI, SQLite, Google Gemini API. Frontend: React 19 with Vite in `/frontend`, talking to the FastAPI backend through `src/api.js` only. The API keys stay on the server. `static/` (plain HTML) is the older page that FastAPI still serves; see BUILD_LOG.md, Decision: React frontend.
 - Secrets go in `.env` only. Never commit `.env`; keep `.env.example` up to date.
 - Legal deadlines live in `rules.json`, never hard-coded.
 - The AI never calculates dates. All date maths is in `app/rules.py`, which must be fully tested.

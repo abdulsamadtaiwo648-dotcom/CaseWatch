@@ -21,6 +21,7 @@ from app.privacy import make_codes, prepare_request, restore
 load_dotenv()
 
 NOTICE = "This is guidance, not legal advice."
+AI_BUSY = "The AI service did not answer. It may be busy. Wait a minute and try again."
 FIELDS = ("arrest_date", "place_held", "charge", "remand_order_date", "court_appearance_date")
 DATE_FIELDS = ("arrest_date", "remand_order_date", "court_appearance_date")
 SAMPLE_STORIES_PATH = os.path.join(os.path.dirname(__file__), "..", "data", "sample_stories.json")
@@ -135,11 +136,14 @@ def extract_case_fields(story: str, names: list[str] | None = None) -> dict:
     from google.genai import types
 
     client = _make_client(api_key)
-    response = client.models.generate_content(
-        model=model,
-        contents=payload,
-        config=types.GenerateContentConfig(response_mime_type="application/json"),
-    )
+    try:
+        response = client.models.generate_content(
+            model=model,
+            contents=payload,
+            config=types.GenerateContentConfig(response_mime_type="application/json"),
+        )
+    except Exception as exc:  # the service can be busy or unreachable; say so instead of a server error
+        raise ExtractionError(AI_BUSY) from exc
     try:
         raw = json.loads(response.text or "")
     except json.JSONDecodeError as exc:

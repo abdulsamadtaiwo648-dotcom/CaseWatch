@@ -278,6 +278,329 @@ Decision given before the build: store sample cases only (`is_sample` must be tr
 
 ---
 
+### Task 11: Explain the law (GET /cases/{id}/deadlines/{rule}/explain)
+
+**Time:** Fri 14:49 UTC
+
+**Prompt I gave the agent:**
+
+```
+Explain the law
+
+"Next task: Add GET /cases/{id}/deadlines/{rule}/explain. Gemini explains the deadline in plain English using only text from /laws, quotes the section, and ends with 'This is guidance, not legal advice.' If the law text isn't in /laws, say so instead of answering."
+```
+
+Plan approved before the build: "Go ahead".
+
+**What the agent produced:** `app/explain.py`: finds each rule's quote word for word in `laws/acja-2015-ocr.txt` (whitespace ignored). If the source is not in `/laws` (the Constitution s.35 rules), or the quote is not found, it returns a reason and makes no AI call. With a key, Gemini gets the verbatim quote, the section, and the deadline and status already worked out by the rules engine. The reply must name the section, and the server adds the notice to the end. Without a key, the response is a labelled sample that shows the quote only. `app/main.py`: the route, with 404 for an unknown case or a rule that does not apply, 503 if the model is missing, and 502 for an unusable reply. `tests/test_explain.py`: 22 tests with a stubbed Gemini.
+
+**How I tested it:** `python -m pytest -q`: first run **133 passed, 1 failed**. The failure was a test of the extension rule (`acja_s296_2_extension`) through the endpoint. That rule needs a `still_on_remand` fact, which `Case.facts()` never supplies, so the endpoint correctly returned 404. The test now calls `explain_rule` directly. Re-run: **134 passed in 1.05s**. No live Gemini call was made.
+
+**Result:** worked.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none_
+
+---
+
+### Task 12: Draft the request (POST /cases/{id}/actions/draft)
+
+**Time:** Fri 14:59 UTC
+
+**Prompt I gave the agent:**
+
+```
+Draft the request
+
+"Next task: Add POST /cases/{id}/actions/draft. For a passed deadline, Gemini drafts a short request to the right office (Legal Aid Council, the court, or a human rights body) with the facts and law section filled in."
+```
+
+Decisions: plan approved on "Rules choose". Then, mid-task, the user wrote "the ai sohuld ave a decision", so the office is chosen by the AI from the fixed list in `app/drafting.py`, and the code refuses any choice outside that list. The `office` field added to `rules.json` was removed again.
+
+**What the agent produced:** `app/drafting.py`: only passed deadlines are drafted for; the law quote is checked against `/laws` with the explain endpoint's check; Gemini chooses one office key and writes the draft; the reply must name the section; placeholders are listed for the family to fill in. Without a key, the response is a labelled template with no office chosen. `app/main.py`: `POST /cases/{id}/actions/draft`, which takes an optional `rule_id` (the first passed deadline is used if none is given). `tests/test_draft.py`: 13 tests with a stubbed Gemini. The National Human Rights Commission name is marked as not yet checked.
+
+**How I tested it:** `python -m pytest -q`: first run **146 passed, 1 failed**. The failure was a test that looked for "[your name]" in the placeholder list, which holds names without brackets. Test corrected. Re-run: **147 passed in 1.17s**. No live Gemini call was made.
+
+**Result:** worked.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none_
+
+---
+
+### Task 13: Scope note added to ACJA drafts
+
+**Time:** Fri 15:01 UTC
+
+**Prompt I gave the agent:**
+
+```
+add the scope note to the draft
+```
+
+**What the agent produced:** `app/drafting.py`: an ACJA draft now starts with the note "[Note to you, delete before sending: The Administration of Criminal Justice Act 2015 applies in federal courts and the FCT...]". The note is kept out of the placeholder list. The response also carries a `scope_note` field. Drafts under other laws are unchanged. `tests/test_draft.py`: 3 new tests.
+
+**How I tested it:** `python -m pytest -q`: **150 passed in 1.06s**. No live Gemini call was made for this change.
+
+**Result:** worked.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none_
+
+---
+
+### Task 12b: Live check of the draft endpoint (Gemini)
+
+**Time:** Fri 15:02 UTC
+
+**Prompt I gave the agent:**
+
+```
+run the live draft check
+```
+
+**What the agent did:** started the server with `GEMINI_MODEL` removed from the shell, so the value in `.env` (`gemini-3.5-flash-lite`) was used. Created one sample case, `SAMPLE-LIVE-DRAFT-1` (custody, arrest 3 March 2026), and called `POST /cases/{id}/actions/draft?today=2026-03-10` once. The case is in the local database `data/casewatch.db`, which is gitignored. No code changed.
+
+**Result returned:** HTTP 200. Deadline `acja_s15_2_arrest_recorded`: passed on 2026-03-05, 5 days overdue (from the rules engine). Office chosen by the AI: `human_rights` (National Human Rights Commission, marked unverified). Section 15 named. Placeholders: `case number`, `your name`. Notice returned in the `notice` field.
+
+**What the check found:** the draft did not say that the Administration of Criminal Justice Act 2015 applies only in federal courts and the FCT, not in Kwara state courts. Fixed in Task 13 above; this check ran before that fix, so the draft shown here has no scope note.
+
+**How I tested it:** one live Gemini call, as above. Tests were not re-run for this entry (the code was unchanged). The suite at the last code change: 150 passed.
+
+**Result:** worked (the endpoint returned a correct draft; the scope gap was found and fixed).
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none_
+
+---
+
+### Task 14: Mobile frontend with four screens
+
+**Time:** Fri 15:06 UTC
+
+**Prompt I gave the agent:**
+
+```
+Build it
+```
+
+(Plan for this task: "The screens", with the decisions "Build it" approved: saving only sample cases, and the relation stored with the case.)
+
+**What the agent produced:**
+- `static/index.html`: rewritten as one page with four screens, switched by URL hash: Start a case (story box, then an editable confirm form with the "Who are you to this person?" choice), The clock (deadlines coloured by status, days overdue in words), What the law says (explanation, quote, scope note, or the reason when the law text is missing), and Take action (editable draft, office, placeholders, Copy button). The Record, Read and Listen voice buttons are kept and shown only when the server has a YarnGPT key. Plain HTML, CSS and JavaScript, no libraries.
+- `app/models.py`: `helper_relation` column (one of parent, child, sibling, spouse, friend, lawyer, other), added to existing databases by a migration in `init_db`.
+- `app/main.py`: `POST /cases` accepts and returns `helper_relation`.
+- `tests/test_frontend_api.py`: 7 tests (relation saved, optional, invalid value refused, every option accepted, old database migrated, screens served on the home page).
+
+**Limits on saving, as agreed:** saving only accepts sample cases (`is_sample` must be true), and the page says so. Place held and charge are shown on the confirm form but not saved, because the case model has no fields for them yet.
+
+**How I tested it:**
+- `python -m pytest -q`: first run after the model change **150 passed**. After the frontend tests: **156 passed in 1.20s**.
+- Browser check with Playwright, using the bundled Chromium at 390px wide, device scale 2, run against the local server in sample mode (no Gemini or YarnGPT calls). The run goes through all four screens: confirm, save, clock, law and action, plus Copy. Checks: no horizontal scroll on any screen, no page errors. Result: "errors: none". Screenshots were checked by eye for the clock, take-action and confirm screens.
+- Bugs found by the browser check, now fixed: the take-action screen tried to draft for a deadline that had not passed (now it picks the first passed deadline, or says none has passed); a favicon request returned 404 (now an empty icon link).
+
+**Not tested:** Record and Listen with a real microphone or YarnGPT; the page with a real Gemini key; a real phone (checked at a 390px emulated viewport only).
+
+**Result:** worked.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none saved to the repository_
+
+---
+
+### Task 15: Done when: a typed story becomes a finished draft on a phone browser
+
+**Time:** Fri 15:28 UTC
+
+**Prompt I gave the agent:**
+
+```
+Done when: you can go from a typed story to a finished draft on your phone's browser.
+```
+
+**What the agent did:**
+- Ran the server with the live Gemini model from `.env` (`gemini-3.5-flash-lite`), and a Playwright browser at 390px wide, device scale 2, mobile emulation. The story was typed, made up, and named "Ade". Steps: Read the account, check the details, choose "sibling", save, look at the clock, then take action.
+- Gemini calls in the run: one extract call and one draft call.
+
+**What the run showed:**
+- Extraction read the arrest date (2026-03-03), the place (Divisional Police Station) and the charge (phone theft).
+- The clock showed two passed deadlines.
+- The draft came from `National Human Rights Commission`, with the scope note at the top, section 15 named and the days overdue (288) correct for 2026-12-18.
+- Copy worked. No page errors and no horizontal scroll.
+
+**Bugs found on the first run and fixed:**
+1. The auto-choice picked the first passed deadline, which was the Constitution custody rule. Its law text is not in `/laws`, so the endpoint returned no draft and the page stayed empty. Fix: the auto-choice now skips passed deadlines with no law text. If none has law text, the endpoint says so. The page shows that reason. Tests: `test_auto_choice_skips_a_passed_deadline_with_no_law_text` and a unit test for `choose_rule`.
+2. A Gemini 503 ("high demand") on the extract call returned a server error with a stack trace. Fix: the extract, explain and draft calls now turn any service error into a readable 502 ("The AI service did not answer. It may be busy. Wait a minute and try again."). Test: `test_ai_outage_is_a_readable_502_not_a_server_error`.
+
+**Still open, seen in the draft:**
+- The draft uses `[PERSON-1]` for the detained person. The placeholder list does not mention it, so the helper must know to replace it with the person's name.
+- The draft asks the helper to fill in the date of arrest, even though the case has it. The model does not use the facts it was given.
+
+**How I tested it:** `python -m pytest -q`: **159 passed in 1.34s**. Browser run as above, after both fixes: "errors: none", "horizontal scroll: false".
+
+**Result:** worked, with the two open points above.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none saved to the repository_
+
+---
+
+### Decision: React frontend (planned, not built)
+
+**Time:** Fri 15:31 UTC
+
+**Prompt I gave the agent:**
+
+```
+Update CLAUDE.md and README.md: the frontend is now React (Vite) in /frontend, talking to the FastAPI backend. Log this decision in BUILD_LOG.md.
+```
+
+**Follow-up from the user:** "Record the decision", after the agent found that `/frontend` did not exist in the repository.
+
+**The decision:** the frontend moves to React with Vite, in `/frontend`, talking to the FastAPI backend.
+
+**Status:** planned, not built. The repository has no `/frontend` folder when this is written. The plain HTML/CSS/JS frontend in `static/` is what runs today, and it stays in place until a React version replaces it.
+
+**What the agent changed:** `CLAUDE.md` (stack line) and `README.md` (tech stack line and the project tree) now say the React frontend is decided but not built, and that `static/` is the current frontend. No application code changed.
+
+**How I tested it:** not applicable; documentation only. `python -m pytest -q` was not re-run for this change.
+
+**Result:** decision recorded; code not started.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+---
+
+### Task 16: React frontend in /frontend, with "Save as sent" on the server
+
+**Time:** Fri 15:37 UTC
+
+**Prompt I gave the agent:**
+
+```
+Mobile-first, works at 360px wide, large text, buttons at least 44px tall. (Full spec: status chips, start a case, clock, law, action, the guidance notice on every AI screen, src/api.js, the Vite proxy for /cases and /voice, no keys in the frontend, sample mode with no keys.)
+```
+
+Plan approved, then: "Yes, store on server" (for "Save as sent"). The question on "met late" was not answered, so the recommended orange was used and is flagged here.
+
+**What the agent produced:**
+- `frontend/`: a Vite 8 and React 19 app. `vite.config.js` proxies `/cases` and `/voice` to port 8000. `src/api.js` is the only place that calls the backend. `src/status.js` maps statuses to words and colours. Screens in `src/screens/`: Start (relation choice, story box, Record only when voice is enabled, "Read my story", confirm form with missing fields highlighted), Clock (days in custody, a banner, a vertical timeline), Law (explanation, quote box, Listen with a language picker), Action (office, editable draft, Copy, Save as sent). The notice ends every screen.
+- `app/rules.py`: `days_in_custody()`. Null on bail or with no arrest date. The clock response carries it as `days_in_custody`.
+- `app/models.py` and `app/main.py`: a `sent_requests` table, `POST /cases/{id}/actions/sent` (404 for an unknown case, 422 for an office not on the list or empty text), and `GET /cases/{id}/sent`.
+- `.gitignore`: `frontend/node_modules/` and `frontend/dist/`.
+- `README.md` and `CLAUDE.md`: updated to describe the React frontend as built. Libraries credited, all MIT: React, React DOM, Vite, @vitejs/plugin-react, Vitest.
+
+**Choices the agent made, to be checked:**
+- Status chips: the four in the spec, plus "Met late" in orange (as recommended) and "Upcoming" in blue. The rules engine's "unknown" is shown as "Not started" in grey.
+- FastAPI still serves the plain page in `static/`. The React build is not yet the page the server serves. Switching it is a separate step.
+
+**How I tested it:**
+- `python -m pytest -q`: first run after the backend change **159 passed**; after the new tests **166 passed in 1.38s**.
+- `npx vitest run`: **13 passed** (`api.test.js` 6, `status.test.js` 7).
+- `npx vite build`: compiled.
+- Browser check at 360px (390 not used), device scale 2, through the Vite dev server with the proxy to FastAPI, no keys set (sample mode). The sample story was used. Checked: no horizontal scroll on any screen, no button or control under 44px, no page errors. Shown: days in custody 290, banner "2 deadlines have passed", chips "Met, Passed, Passed". "Save as sent" stored a record. Copy worked. The clock screenshot was checked by eye.
+
+**Not tested:** the typed-story path with a live Gemini key on the React page; Record and Listen; a real phone.
+
+**Result:** worked, with the two choices above to check.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+---
+
+### Task 17: TypeScript frontend built from the Figma Make design
+
+**Time:** Fri 20:11 UTC
+
+**Prompts I gave the agent (exact):**
+
+```
+typescript and put all te missing part and desing but dont use it to ditrupt or disorganise te design
+```
+
+```
+all backend api must connetc to te frontend
+```
+
+**Source:** the Figma Make file `g2SlUHKrOjL1qNjliRrl2R` (CaseWatch Detention App), read through the Figma tools: `src/App.tsx`, `src/index.css`, `package.json`. The design's layout, classes, icons and copy are kept. The design's own logic is replaced.
+
+**What the agent produced:**
+- `frontend/`: React 19 and TypeScript, Vite 8, Tailwind CSS 4. Screens in `src/screens/` (Start, Confirm, Clock, Law, Action, My cases). Shared layout in `src/components/` (sidebar, header, bottom bar, footer, step bar, status chip, icons, clock art). `src/App.tsx` only holds shared state and routing. `src/api.ts` is the only place that calls the backend. `src/lib/milestones.ts` ties the six clock steps to rules.json rules. `src/lib/status.ts` maps the engine's statuses to the design's labels.
+- Missing parts put into the design (the screens keep their layout): capital-offence and remand questions, and dates for arrest recorded, police bail or court, second review, show-cause, arraignment and release. My cases lists saved cases from the server.
+- `app/models.py`, `app/main.py`: the new facts stored on the case, with a migration for existing databases. `GET /cases` lists saved cases. The relation choices now include the design's (family, friend, lawyer, ngo, myself).
+- `app/rules.py`: days in custody (from an earlier step, unchanged here).
+- `data/sample_stories.json`: the design's sample story added as a fourth sample, with no arrest date, so the confirm form shows that field as not found. `tests/test_extract.py` counts updated to four.
+- `.gitignore`, `README.md`: updated for TypeScript, Tailwind and the credits (MIT libraries; Inter under the SIL Open Font License).
+
+**How the design's logic was replaced:** the timed "reading" animation is the real extract call; the statuses come from the clock (no date maths in the browser); the letter comes from the draft endpoint; the plain-language law copy in five languages is not used, because it was not from `/laws`; the explanation and quote come from the explain endpoint; browser speech is replaced by the YarnGPT routes; "Save as sent" is stored on the server; the sample case list is replaced by the server's list.
+
+**Decisions taken:**
+- "Met" and "upcoming" show as "On time". "Met late" shows as "Passed", with the words "Met late".
+- "Arrest recorded" with no record date shows "Unknown: ask the police station". The rules engine still reports it as passed. The engine is unchanged.
+- The remand step with no remand order date shows "Not started: we need the remand order date", and counts 14 days from the remand order date once it is given.
+- The Release rule (`acja_s296_6_release`) has no step in the design, so it is not shown on the clock.
+- The time of arrest is not stored; only the date is (the API stores dates).
+- The design's "WhatsApp" share is kept. "Upload a paper" reads `.txt` files only; other files are attached for display, and the app cannot read them.
+
+**Backend routes and frontend calls (checked):** 10 routes in `app/main.py` (`/cases` GET and POST, `/cases/extract`, `/cases/{id}/clock`, `/cases/{id}/deadlines/{rule}/explain`, `/cases/{id}/actions/draft`, `/cases/{id}/actions/sent`, `/cases/{id}/sent`, `/voice/status`, `/voice/tts`, `/voice/transcribe`). `frontend/src/routes.test.ts` checks that the paths called from `src/api.ts` match these exactly, and that every function in `api.ts` is used by a screen or component.
+
+**How I tested it:**
+- `python -m pytest -q`: **175 passed in 1.86s** (after the new fact and list tests, the relation list and the sample story).
+- `npx tsc --noEmit`: no errors.
+- `npx vitest run`: **14 passed** (4 files: api, status mapping, milestone rules, route coverage).
+- `npm run build`: type check and build pass.
+- Browser at 360px through the Vite dev server with the proxy to FastAPI, sample mode (no keys): the sample flow (story, confirm, clock, law, action) and My cases. Checked: no horizontal scroll, no control under 44px, no page errors; "Record voice" hidden (voice disabled). Shown: "Held for 291 days", the banner "1 deadline passed — 289 days overdue", "Unknown: ask the police station" on the arrest step, the server's letter with the scope note.
+- A fix found by the screenshot review: steps with no date showed "Date not confirmed" then the reason on the same line. Fixed; type check and tests re-run.
+
+**Not tested:** a live Gemini key on the TypeScript pages; YarnGPT Record and Listen; a real phone; the release step.
+
+**Result:** worked, with the points above to check.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none saved to the repository_
+
+---
+
+### Task 18: Typed story on the TypeScript pages, with the live Gemini key
+
+**Time:** Fri 20:22 UTC
+
+**Prompt I gave the agent:**
+
+```
+run the typed-story check with the live Gemini key
+```
+
+**What the agent did:** started the backend with `GEMINI_MODEL` from `.env` (`gemini-3.5-flash-lite`) and the Vite dev server. A Playwright browser at 360px, device scale 2, mobile emulation. The story was typed and had no names in it. Steps: relation "Friend", Read my story, confirm, save, clock, Read the law, take action. Live Gemini calls: one extract, two explain requests (one per page load), and draft requests. The saved case is `id 10` in the local database (a sample case).
+
+**What the live run showed:**
+- Extraction read the arrest date (2026-03-03), the place (Divisional Police Station) and the charge (phone theft). The page highlighted the remand and court dates as not found.
+- The clock showed "Held for 290 days" and the six steps.
+- The law screen showed the verbatim quote from `/laws`: section 15(2), "The process of recording in subsection (1) of this section shall be concluded within a reasonable time of the arrest of the suspect, but not exceeding 48 hours.", in about seven seconds.
+- The draft came from the National Human Rights Commission (chosen by the AI), with the scope note at the top and "Under Section 15" in the text.
+
+**Problems found and handled:**
+1. **Bug, fixed in this task:** loading a screen by its address, or reloading it, opened the Start screen. The app read the URL hash only when it changed. It now reads the hash on first load as well.
+2. **Open, not fixed:** the Start screen has no names field, and the extract call sends an empty list. A name typed in the story would reach Gemini unreplaced, which breaks CLAUDE.md's rule that names are replaced with codes first. This run used a story with no names. The fix needs a names field on the Start screen, which is a change to the design, so it is left for a decision.
+3. **Observed, not fixed:** the draft said "[PERSON-1]" for the detained person, although no name was typed. The model invented a code. The helper has to replace it with a name.
+
+**How I tested it:** `python -m pytest -q`: **175 passed in 1.72s**. `npx vitest run`: **14 passed**. `npx tsc --noEmit`: no errors. The live check above, run after the hash fix.
+
+**Result:** worked, with the open names problem (item 2) and the invented placeholder (item 3).
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none saved to the repository_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -293,6 +616,8 @@ The judges want to see that I checked the agent's work. Record each real mistake
 | 7 | Before the first run, two tests were wrong: a muddled restore assertion, and a guard test that expected a raise where redaction was actually correct. | Re-reading the test file before running it | Restore test checks full names come back and no codes remain. Guard test now breaks redaction on purpose with monkeypatch to prove the guard raises. |
 | 8 | **Privacy bug in task 7's `redact()`:** names were replaced one at a time, so a shared surname was replaced inside another person's full name. "Grace Eze" was redacted first, leaving "Chidi [PERSON-1]" in place of "Chidi Eze". | The story 2 test (two people named Eze) failed on the first run | `redact()` now replaces all full names first, then single name words. Regression test added in `tests/test_privacy.py`. |
 | 8 | The test helper that matched the stub's reply to a sample story used plain string replacement, so story 2 (where "Chidi" appears alone) did not match. The stub returned an empty reply. | Failing test output showed `{'arrest_date': None}` for story 2 | Helper now uses the same `redact()` as the app. |
+| 12 | A test looked for "[your name]" in the placeholder list, but placeholders are listed without their brackets. 1 failed. | Pytest output on the first run | Test now checks for "your name". Re-run: 147 passed. |
+| 11 | The test for the extension rule (`acja_s296_2_extension`) called the endpoint with a plain case. That rule needs `still_on_remand`, which no stored case supplies, so the endpoint returned 404 and the test failed. | Pytest output on the first run | The test calls `explain_rule` directly with a made-up result for that rule. Re-run: 134 passed. The missing `still_on_remand` fact is a gap, not fixed here. |
 | 10 | The test for a case with no arrest date expected an empty deadline list. The rules engine correctly lists each applicable rule with status `unknown`. 1 failed. | Pytest output on the first run | Test now asserts that the rules are listed with status `unknown` and no deadline date. Re-run: 120 passed. |
 
 | | | | |
@@ -335,3 +660,13 @@ One line per task, added as work happens.
 | Fri 12:48 UTC | Task 8: POST /cases/extract with sample fallback (83 tests passing) | worked |
 | Fri 12:57 UTC | Task 9: YarnGPT voice, Listen and Record (108 tests passing; live test not run) | partly worked |
 | Fri 14:33 UTC | Task 10: The clock, POST /cases and GET /cases/{id}/clock, samples only (120 tests passing) | worked |
+| Fri 20:22 UTC | Task 18: typed story on the TypeScript pages with the live Gemini key; fixed direct links and reloads (175 Python, 14 frontend tests passing) | worked (names gap open) |
+| Fri 20:11 UTC | Task 17: TypeScript frontend from the Figma Make design, every backend route connected (175 Python, 14 frontend tests passing; browser check at 360px in sample mode) | worked |
+| Fri 15:37 UTC | Task 16: React (Vite) frontend in /frontend, 360px checks, Save as sent on server, days in custody (166 Python and 13 frontend tests passing) | worked |
+| Fri 15:31 UTC | Decision: React (Vite) frontend in /frontend, planned; docs updated, not built | decided |
+| Fri 15:28 UTC | Task 15: typed story to finished draft on a phone-sized browser, live Gemini (159 tests passing; two bugs fixed) | worked |
+| Fri 15:06 UTC | Task 14: mobile frontend, four screens, relation stored, samples-only saving (156 tests passing; browser check at 390px) | worked |
+| Fri 15:02 UTC | Task 12b: live draft check, Gemini gemini-3.5-flash-lite, one call (found missing ACJA scope note, fixed in Task 13) | worked |
+| Fri 15:01 UTC | Task 13: ACJA scope note added to drafts (150 tests passing) | worked |
+| Fri 14:59 UTC | Task 12: Draft the request, POST /cases/{id}/actions/draft, AI chooses office from fixed list (147 tests passing; live Gemini not run) | worked |
+| Fri 14:49 UTC | Task 11: Explain the law, GET /cases/{id}/deadlines/{rule}/explain, quotes checked against /laws (134 tests passing; live Gemini not run) | worked |

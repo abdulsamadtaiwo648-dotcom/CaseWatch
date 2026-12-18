@@ -162,6 +162,13 @@ def evaluate(facts: dict, today: date, rules: Optional[list[dict]] = None) -> li
     return results
 
 
+def days_in_custody(arrest_date: Optional[date], custody_status: str, today: date) -> Optional[int]:
+    """Whole days since the arrest while the person is in custody. None on bail or when the arrest date is unknown."""
+    if custody_status != "custody" or arrest_date is None:
+        return None
+    return max(0, (today - arrest_date).days)
+
+
 def days_overdue(result: DeadlineResult) -> int:
     """Whole days since a deadline passed without being met. 0 for every other status."""
     if result.status == PASSED and result.days_left is not None:

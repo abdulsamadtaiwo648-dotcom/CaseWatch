@@ -18,6 +18,8 @@ from typing import Optional
 DB_PATH = Path(__file__).resolve().parent.parent / "data" / "casewatch.db"
 
 CUSTODY_STATUSES = ("custody", "bail")
+# "Who are you to this person?" The helper's relation to the detained person.
+RELATIONS = ("parent", "child", "sibling", "spouse", "family", "friend", "lawyer", "ngo", "myself", "other")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS cases (
@@ -28,11 +30,38 @@ CREATE TABLE IF NOT EXISTS cases (
     court_appearance_date TEXT,
     remand_order_date     TEXT,
     remand_review_date    TEXT,
-    is_sample             INTEGER NOT NULL DEFAULT 1
+    is_sample             INTEGER NOT NULL DEFAULT 1,
+    helper_relation       TEXT
+);
+CREATE TABLE IF NOT EXISTS sent_requests (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    case_id     INTEGER NOT NULL REFERENCES cases(id),
+    rule_id     TEXT NOT NULL,
+    office      TEXT NOT NULL,
+    draft_text  TEXT NOT NULL,
+    sent_at     TEXT NOT NULL
 );
 """
 
-DATE_FIELDS = ("arrest_date", "court_appearance_date", "remand_order_date", "remand_review_date")
+# Dates the rules read. Every one is an ISO date or empty.
+DATE_FIELDS = (
+    "arrest_date",
+    "court_appearance_date",
+    "remand_order_date",
+    "remand_review_date",
+    "arrest_recorded_date",
+    "police_bail_or_court_date",
+    "second_review_date",
+    "show_cause_hearing_date",
+    "arraignment_date",
+    "release_date",
+)
+# Yes/no facts the rules read. None means not yet known, so a rule that needs it does not apply.
+BOOL_FIELDS = ("capital_offence", "still_on_remand", "remand_extended")
+# Columns added to databases made before they existed.
+EXTRA_COLUMNS = {"helper_relation": "TEXT", **{name: "TEXT" for name in DATE_FIELDS if name not in (
+    "arrest_date", "court_appearance_date", "remand_order_date", "remand_review_date")},
+    **{name: "INTEGER" for name in BOOL_FIELDS}}
 
 
 @dataclass(frozen=True)
@@ -43,7 +72,17 @@ class Case:
     court_appearance_date: Optional[date] = None
     remand_order_date: Optional[date] = None
     remand_review_date: Optional[date] = None
+    arrest_recorded_date: Optional[date] = None
+    police_bail_or_court_date: Optional[date] = None
+    second_review_date: Optional[date] = None
+    show_cause_hearing_date: Optional[date] = None
+    arraignment_date: Optional[date] = None
+    release_date: Optional[date] = None
+    capital_offence: Optional[bool] = None
+    still_on_remand: Optional[bool] = None
+    remand_extended: Optional[bool] = None
     is_sample: bool = True
+    helper_relation: Optional[str] = None
     id: Optional[int] = None
 
     def facts(self) -> dict:
@@ -52,6 +91,7 @@ class Case:
             "custody_status": self.custody_status,
             **{name: getattr(self, name).isoformat() if getattr(self, name) else None
                for name in DATE_FIELDS},
+            **{name: getattr(self, name) for name in BOOL_FIELDS},
         }
 
 
@@ -65,6 +105,11 @@ def connect(db_path: Path = DB_PATH) -> sqlite3.Connection:
 
 def init_db(conn: sqlite3.Connection) -> None:
     conn.executescript(SCHEMA)
+    # Databases made before a column existed get it added.
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(cases)")}
+    for name, column_type in EXTRA_COLUMNS.items():
+        if name not in columns:
+            conn.execute(f"ALTER TABLE cases ADD COLUMN {name} {column_type}")
     conn.commit()
 
 
@@ -76,23 +121,26 @@ def _parse_optional_date(value) -> Optional[str]:
     return date.fromisoformat(value).isoformat()  # raises ValueError if not an ISO date
 
 
+def _bool_to_db(value: Optional[bool]) -> Optional[int]:
+    return None if value is None else (1 if value else 0)
+
+
 def insert_case(conn: sqlite3.Connection, case: Case) -> bool:
     """Insert a case. Returns False (and changes nothing) if its case_code already exists."""
+    if case.helper_relation is not None and case.helper_relation not in RELATIONS:
+        raise ValueError(f"helper_relation must be one of {RELATIONS}")
     values = {
         "case_code": case.case_code,
         "custody_status": case.custody_status,
         "is_sample": 1 if case.is_sample else 0,
+        "helper_relation": case.helper_relation,
         **{name: _parse_optional_date(getattr(case, name)) for name in DATE_FIELDS},
+        **{name: _bool_to_db(getattr(case, name)) for name in BOOL_FIELDS},
     }
+    names = ["case_code", "custody_status", "is_sample", "helper_relation", *DATE_FIELDS, *BOOL_FIELDS]
+    placeholders = ", ".join(f":{name}" for name in names)
     cursor = conn.execute(
-        """
-        INSERT OR IGNORE INTO cases
-            (case_code, custody_status, arrest_date, court_appearance_date,
-             remand_order_date, remand_review_date, is_sample)
-        VALUES
-            (:case_code, :custody_status, :arrest_date, :court_appearance_date,
-             :remand_order_date, :remand_review_date, :is_sample)
-        """,
+        f"INSERT OR IGNORE INTO cases ({', '.join(names)}) VALUES ({placeholders})",
         values,
     )
     conn.commit()
@@ -105,7 +153,9 @@ def _row_to_case(row: sqlite3.Row) -> Case:
         case_code=row["case_code"],
         custody_status=row["custody_status"],
         is_sample=bool(row["is_sample"]),
+        helper_relation=row["helper_relation"],
         **{name: date.fromisoformat(row[name]) if row[name] else None for name in DATE_FIELDS},
+        **{name: None if row[name] is None else bool(row[name]) for name in BOOL_FIELDS},
     )
 
 
@@ -120,5 +170,25 @@ def get_case_by_id(conn: sqlite3.Connection, case_id: int) -> Optional[Case]:
 
 
 def list_cases(conn: sqlite3.Connection) -> list[Case]:
-    rows = conn.execute("SELECT * FROM cases ORDER BY case_code").fetchall()
+    rows = conn.execute("SELECT * FROM cases ORDER BY id").fetchall()
     return [_row_to_case(row) for row in rows]
+
+
+def insert_sent(conn: sqlite3.Connection, case_id: int, rule_id: str, office: str,
+                draft_text: str, sent_at: str) -> int:
+    """Record a request the helper has marked as sent. Returns its id."""
+    cursor = conn.execute(
+        "INSERT INTO sent_requests (case_id, rule_id, office, draft_text, sent_at)"
+        " VALUES (?, ?, ?, ?, ?)",
+        (case_id, rule_id, office, draft_text, sent_at),
+    )
+    conn.commit()
+    return cursor.lastrowid
+
+
+def list_sent(conn: sqlite3.Connection, case_id: int) -> list[dict]:
+    rows = conn.execute(
+        "SELECT id, case_id, rule_id, office, draft_text, sent_at FROM sent_requests"
+        " WHERE case_id = ? ORDER BY id", (case_id,),
+    ).fetchall()
+    return [dict(row) for row in rows]

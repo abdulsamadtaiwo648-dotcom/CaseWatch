@@ -1,13 +1,13 @@
 """FastAPI app and routes."""
 
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import Literal, Optional
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from app import ai, models, rules, voice
+from app import ai, drafting, explain, models, rules, voice
 
 app = FastAPI(title="CaseWatch")
 
@@ -49,7 +49,23 @@ class CaseIn(BaseModel):
     court_appearance_date: Optional[date] = None
     remand_order_date: Optional[date] = None
     remand_review_date: Optional[date] = None
+    arrest_recorded_date: Optional[date] = None
+    police_bail_or_court_date: Optional[date] = None
+    second_review_date: Optional[date] = None
+    show_cause_hearing_date: Optional[date] = None
+    arraignment_date: Optional[date] = None
+    release_date: Optional[date] = None
+    capital_offence: Optional[bool] = Field(default=None, description="Is the offence punishable by death? None if not known")
+    still_on_remand: Optional[bool] = None
+    remand_extended: Optional[bool] = None
     is_sample: Literal[True] = Field(default=True, description="Must be true: only sample cases are stored")
+    helper_relation: Optional[Literal["parent", "child", "sibling", "spouse", "family", "friend", "lawyer", "ngo", "myself", "other"]] = Field(
+        default=None, description="Who the helper is to the person detained"
+    )
+
+
+DATE_RESPONSE_FIELDS = models.DATE_FIELDS
+BOOL_RESPONSE_FIELDS = models.BOOL_FIELDS
 
 
 def _case_json(case: models.Case) -> dict:
@@ -57,11 +73,11 @@ def _case_json(case: models.Case) -> dict:
         "id": case.id,
         "case_code": case.case_code,
         "custody_status": case.custody_status,
-        "arrest_date": case.arrest_date.isoformat() if case.arrest_date else None,
-        "court_appearance_date": case.court_appearance_date.isoformat() if case.court_appearance_date else None,
-        "remand_order_date": case.remand_order_date.isoformat() if case.remand_order_date else None,
-        "remand_review_date": case.remand_review_date.isoformat() if case.remand_review_date else None,
+        **{name: getattr(case, name).isoformat() if getattr(case, name) else None
+           for name in DATE_RESPONSE_FIELDS},
+        **{name: getattr(case, name) for name in BOOL_RESPONSE_FIELDS},
         "is_sample": case.is_sample,
+        "helper_relation": case.helper_relation,
     }
 
 
@@ -69,6 +85,16 @@ def _open_db():
     conn = models.connect(models.DB_PATH)
     models.init_db(conn)
     return conn
+
+
+@app.get("/cases")
+def list_saved_cases() -> dict:
+    """Every saved case. All are sample cases; the list is for the My cases screen."""
+    conn = _open_db()
+    try:
+        return {"cases": [_case_json(case) for case in models.list_cases(conn)]}
+    finally:
+        conn.close()
 
 
 @app.post("/cases", status_code=201)
@@ -103,6 +129,7 @@ def case_clock(case_id: int, today: Optional[date] = None) -> dict:
     return {
         "case_id": case.id,
         "today": check_day.isoformat(),
+        "days_in_custody": rules.days_in_custody(case.arrest_date, case.custody_status, check_day),
         "deadlines": [
             {
                 "rule_id": r.rule_id,
@@ -119,6 +146,107 @@ def case_clock(case_id: int, today: Optional[date] = None) -> dict:
         ],
         "notice": "This is guidance, not legal advice.",
     }
+
+
+@app.get("/cases/{case_id}/deadlines/{rule_id}/explain")
+def explain_deadline(case_id: int, rule_id: str, today: Optional[date] = None) -> dict:
+    """Plain-English explanation of one deadline, quoting only text from /laws.
+    If the law text is not in /laws, say so instead of answering."""
+    conn = _open_db()
+    try:
+        case = models.get_case_by_id(conn, case_id)
+    finally:
+        conn.close()
+    if case is None:
+        raise HTTPException(status_code=404, detail="case not found")
+
+    rule = next((r for r in rules.load_rules() if r["id"] == rule_id), None)
+    check_day = today or date.today()
+    try:
+        results = rules.evaluate(case.facts(), check_day)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    result = next((r for r in results if r.rule_id == rule_id), None)
+    if rule is None or result is None:
+        raise HTTPException(status_code=404, detail="this deadline does not apply to this case")
+
+    try:
+        body = explain.explain_rule(rule, result, check_day)
+    except ai.AIConfigError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except explain.ExplainError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return {"case_id": case.id, "today": check_day.isoformat(), **body}
+
+
+class DraftIn(BaseModel):
+    rule_id: Optional[str] = Field(default=None, description="The deadline to draft for. Omit for the first passed deadline.")
+
+
+@app.post("/cases/{case_id}/actions/draft")
+def draft_deadline_request(case_id: int, body: Optional[DraftIn] = None, today: Optional[date] = None) -> dict:
+    """Draft a short request to the right office for a passed deadline.
+    The office comes from rules.json. Only passed deadlines are drafted for."""
+    conn = _open_db()
+    try:
+        case = models.get_case_by_id(conn, case_id)
+    finally:
+        conn.close()
+    if case is None:
+        raise HTTPException(status_code=404, detail="case not found")
+
+    check_day = today or date.today()
+    try:
+        results = rules.evaluate(case.facts(), check_day)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    try:
+        result = drafting.choose_rule(results, body.rule_id if body else None, rules.load_rules())
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    rule = next(r for r in rules.load_rules() if r["id"] == result.rule_id)
+    try:
+        payload = drafting.draft_request(rule, result, check_day)
+    except ai.AIConfigError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except drafting.DraftError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return {"case_id": case.id, "today": check_day.isoformat(), **payload}
+
+
+class SentIn(BaseModel):
+    rule_id: str = Field(min_length=1, max_length=80)
+    office: Literal["legal_aid", "court", "human_rights"]
+    draft_text: str = Field(min_length=1, max_length=8000)
+
+
+@app.post("/cases/{case_id}/actions/sent", status_code=201)
+def mark_request_sent(case_id: int, body: SentIn) -> dict:
+    """Keep a record that the helper has sent this request: office, final text and the time."""
+    conn = _open_db()
+    try:
+        if models.get_case_by_id(conn, case_id) is None:
+            raise HTTPException(status_code=404, detail="case not found")
+        sent_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        new_id = models.insert_sent(conn, case_id, body.rule_id, body.office, body.draft_text, sent_at)
+        return {"id": new_id, "case_id": case_id, "rule_id": body.rule_id, "office": body.office,
+                "draft_text": body.draft_text, "sent_at": sent_at}
+    finally:
+        conn.close()
+
+
+@app.get("/cases/{case_id}/sent")
+def list_sent_requests(case_id: int) -> dict:
+    conn = _open_db()
+    try:
+        if models.get_case_by_id(conn, case_id) is None:
+            raise HTTPException(status_code=404, detail="case not found")
+        return {"case_id": case_id, "sent": models.list_sent(conn, case_id)}
+    finally:
+        conn.close()
 
 
 # --- voice (YarnGPT). The key never leaves the server. ---------------------

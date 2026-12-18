@@ -76,7 +76,8 @@ Law texts used by the AI are stored in `/laws` as plain text, with their sources
 - **Backend:** Python, FastAPI
 - **Database:** SQLite
 - **AI:** Google Gemini API (text and document reading)
-- **Frontend:** HTML, CSS and JavaScript, mobile-first
+- **Frontend:** React 19 with TypeScript and Vite 8, in `/frontend`. Styled with Tailwind CSS 4 (the design's own classes). Mobile-first, tested at 360px. Calls the FastAPI backend through `src/api.js`. The older plain HTML page in `static/` is still what FastAPI serves until the React build is switched on.
+- **Libraries:** React and React DOM (MIT), Vite (MIT), @vitejs/plugin-react (MIT), Vitest (MIT), Tailwind CSS (MIT), TypeScript (Apache-2.0). Inter font by Rasmus Andersson (SIL Open Font License 1.1). Screen design: the CaseWatch Figma Make file.
 
 ## Project structure
 
@@ -91,7 +92,8 @@ casewatch/
 ├── laws/                # Law texts the AI may quote
 │   └── SOURCES.md
 ├── rules.json           # Legal deadlines
-├── static/              # Frontend
+├── static/              # Frontend that runs today (plain HTML/CSS/JS)
+├── frontend/            # React (Vite) frontend: src/api.js, src/screens/, src/status.js
 ├── data/sample_cases.json
 ├── tests/
 ├── BUILD_LOG.md         # How the AI agent was directed and checked

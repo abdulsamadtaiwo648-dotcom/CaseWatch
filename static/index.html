@@ -4,172 +4,584 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>CaseWatch</title>
+  <link rel="icon" href="data:,">
   <style>
-    body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; max-width: 640px; color: #1b1b1b; }
-    h1 { font-size: 1.4em; }
-    h2 { font-size: 1.15em; margin-top: 28px; }
-    textarea, input, select { width: 100%; box-sizing: border-box; font: inherit; padding: 8px; margin-top: 6px; }
-    textarea { min-height: 120px; }
-    button { font: inherit; padding: 10px 14px; margin: 8px 8px 0 0; border: 1px solid #333; background: #fff; border-radius: 6px; }
-    button.primary { background: #1b5e20; color: #fff; border-color: #1b5e20; }
-    .voice[hidden] { display: none; }
-    .notice { font-size: 0.9em; color: #555; margin-top: 8px; }
-    .error { color: #b00020; margin-top: 8px; }
-    pre, .out { white-space: pre-wrap; background: #f5f5f5; padding: 10px; border-radius: 6px; }
+    :root {
+      --ink: #1b1b1b;
+      --muted: #555;
+      --line: #d0d0d0;
+      --paper: #ffffff;
+      --tint: #f5f5f5;
+      --accent: #1b5e20;
+      --passed: #b00020;
+      --soon: #8a5a00;
+      --late: #b45309;
+      --met: #1b5e20;
+      --upcoming: #1d4ed8;
+      --unknown: #555;
+      --error: #b00020;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, sans-serif; color: var(--ink); background: var(--paper); font-size: 17px; line-height: 1.4; }
+    main { max-width: 640px; margin: 0 auto; padding: 16px 16px 96px; }
+    h1 { font-size: 1.35em; margin: 8px 0 4px; }
+    h2 { font-size: 1.2em; margin: 16px 0 8px; }
+    p { margin: 8px 0; }
+    label { display: block; margin-top: 12px; font-weight: 600; }
+    input, textarea, select { width: 100%; font: inherit; padding: 10px; margin-top: 6px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink); }
+    textarea { min-height: 140px; }
+    button { font: inherit; min-height: 44px; padding: 10px 16px; margin: 10px 8px 0 0; border: 1px solid var(--ink); background: #fff; color: var(--ink); border-radius: 6px; cursor: pointer; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.link { border: none; background: none; padding: 0; min-height: 0; text-decoration: underline; color: var(--accent); }
+    .screen[hidden], .voice[hidden], [hidden] { display: none !important; }
+    .notice { font-size: 0.9em; color: var(--muted); margin-top: 12px; }
+    .error { color: var(--error); margin-top: 10px; font-weight: 600; }
+    .demo { background: #fff8e1; border: 1px solid #e0c060; border-radius: 6px; padding: 10px; margin-top: 12px; font-size: 0.95em; }
+    .out { white-space: pre-wrap; background: var(--tint); padding: 12px; border-radius: 6px; }
+    .quote { border-left: 4px solid var(--accent); margin: 12px 0; padding: 8px 12px; background: var(--tint); }
+    .chips { margin: 8px 0; }
+    .chip { display: inline-block; background: #eef6ee; border: 1px solid #b8d8b8; border-radius: 16px; padding: 2px 10px; margin: 2px 4px 2px 0; font-size: 0.9em; }
+    .radios label { font-weight: 400; display: flex; align-items: center; gap: 8px; margin-top: 8px; min-height: 44px; }
+    .radios input { width: auto; margin: 0; }
+
+    .cards { list-style: none; padding: 0; margin: 8px 0; }
+    .card { display: block; width: 100%; text-align: left; margin: 0 0 10px; padding: 12px; border: 2px solid; border-radius: 8px; background: #fff; }
+    .card strong { display: block; font-size: 1em; }
+    .card .badge { display: inline-block; font-weight: 700; font-size: 0.85em; padding: 2px 8px; border-radius: 4px; color: #fff; margin: 4px 0; }
+    .card small { display: block; color: var(--muted); }
+    .s-passed { border-color: var(--passed); color: var(--passed); }
+    .s-passed .badge { background: var(--passed); }
+    .s-soon { border-color: var(--soon); color: var(--soon); }
+    .s-soon .badge { background: var(--soon); }
+    .s-late { border-color: var(--late); color: var(--late); }
+    .s-late .badge { background: var(--late); }
+    .s-met { border-color: var(--met); color: var(--met); }
+    .s-met .badge { background: var(--met); }
+    .s-upcoming { border-color: var(--upcoming); color: var(--upcoming); }
+    .s-upcoming .badge { background: var(--upcoming); }
+    .s-unknown { border-color: var(--unknown); color: var(--unknown); }
+    .s-unknown .badge { background: var(--unknown); }
+    .badge.s-passed { background: var(--passed); color: #fff; }
+    .badge.s-soon { background: var(--soon); color: #fff; }
+    .badge.s-late { background: var(--late); color: #fff; }
+    .badge.s-met { background: var(--met); color: #fff; }
+    .badge.s-upcoming { background: var(--upcoming); color: #fff; }
+    .badge.s-unknown { background: var(--unknown); color: #fff; }
+    .badge { display: inline-block; font-weight: 700; font-size: 0.85em; padding: 2px 8px; border-radius: 4px; }
+    .card.selected { box-shadow: 0 0 0 3px #fff, 0 0 0 5px currentColor; }
+
+    .tabs { position: fixed; bottom: 0; left: 0; right: 0; display: flex; background: #fff; border-top: 1px solid var(--line); }
+    .tabs a { flex: 1; text-align: center; padding: 14px 4px; min-height: 48px; color: var(--ink); text-decoration: none; font-size: 0.95em; }
+    .tabs a[aria-current="page"] { font-weight: 700; color: var(--accent); border-top: 3px solid var(--accent); }
+    .legend { font-size: 0.9em; color: var(--muted); }
   </style>
 </head>
 <body>
+<main>
   <h1>CaseWatch</h1>
 
-  <section id="start-case">
-    <h2>Start a case</h2>
-    <label>The family's account (English or Pidgin)
+  <!-- Screen 1: start a case -->
+  <section id="start" class="screen" aria-labelledby="start-title">
+    <h2 id="start-title">Start a case</h2>
+
+    <div id="step-story">
+      <label for="story">The family's account (English or Pidgin)</label>
       <textarea id="story" placeholder="Tell us what happened, in your own words."></textarea>
-    </label>
-    <label>Names of people in the account (comma separated)
+      <label for="names">Names of people in the account (comma separated)</label>
       <input id="names" placeholder="e.g. Tunde Ayodele, Grace Eze">
-    </label>
-    <button id="extract" class="primary">Read the account</button>
-    <button id="record" class="voice" hidden>Record</button>
-    <div class="notice">Names are replaced with codes before anything is sent to the AI.</div>
-    <div id="start-error" class="error"></div>
-    <div id="result" class="out" hidden></div>
+      <div class="notice">Names are replaced with codes before anything is sent to the AI.</div>
+      <button id="extract" class="primary" type="button">Read the account</button>
+      <button id="record" class="voice" type="button" hidden>Record</button>
+      <div id="start-error" class="error" role="alert"></div>
+    </div>
+
+    <div id="step-confirm" hidden>
+      <h2>Check the details</h2>
+      <div id="transcript" class="out" hidden></div>
+      <div id="extract-note" class="notice"></div>
+      <label for="f-arrest">Arrest date</label>
+      <input id="f-arrest" type="date">
+      <label for="f-custody">Custody status</label>
+      <select id="f-custody">
+        <option value="custody">In custody</option>
+        <option value="bail">On bail</option>
+      </select>
+      <label for="f-court">Next court date</label>
+      <input id="f-court" type="date">
+      <label for="f-remand">Remand order date</label>
+      <input id="f-remand" type="date">
+      <p class="legend">Read from the account: <span id="f-place">not stated</span> (place held), <span id="f-charge">not stated</span> (charge). These are shown here but not saved yet.</p>
+
+      <fieldset class="radios" style="border:none;padding:0;margin:16px 0 0">
+        <legend style="font-weight:600">Who are you to this person?</legend>
+        <label><input type="radio" name="relation" value="parent"> Parent</label>
+        <label><input type="radio" name="relation" value="child"> Child</label>
+        <label><input type="radio" name="relation" value="sibling"> Sibling</label>
+        <label><input type="radio" name="relation" value="spouse"> Spouse</label>
+        <label><input type="radio" name="relation" value="friend"> Friend</label>
+        <label><input type="radio" name="relation" value="lawyer"> Lawyer</label>
+        <label><input type="radio" name="relation" value="other"> Other</label>
+      </fieldset>
+
+      <div class="demo"><strong>Demo only.</strong> Saving keeps sample cases only. Use made-up details, never a real person's.</div>
+      <button id="save-case" class="primary" type="button">Save case and see the clock</button>
+      <button id="back-story" type="button">Back</button>
+      <div id="save-error" class="error" role="alert"></div>
+    </div>
   </section>
 
-  <section id="explanation">
-    <h2>Explanation</h2>
-    <div id="explain-text" class="out">Read an account above to see its key facts here.</div>
-    <label>Listen in
+  <!-- Screen 2: the clock -->
+  <section id="clock" class="screen" aria-labelledby="clock-title" hidden>
+    <h2 id="clock-title">The clock</h2>
+    <div id="clock-none" class="notice" hidden>No case yet. <a href="#start">Start a case</a>.</div>
+    <div id="clock-error" class="error" role="alert"></div>
+    <p class="legend" id="clock-today"></p>
+    <ul id="deadlines" class="cards"></ul>
+    <div class="legend">
+      Red: passed. Amber: due soon. Orange: met late. Green: met. Blue: upcoming. Grey: needs a date.
+    </div>
+    <button id="clock-refresh" type="button">Check again</button>
+  </section>
+
+  <!-- Screen 3: what the law says -->
+  <section id="law" class="screen" aria-labelledby="law-title" hidden>
+    <h2 id="law-title">What the law says</h2>
+    <div id="law-none" class="notice" hidden>No case yet. <a href="#start">Start a case</a>.</div>
+    <div id="law-picker"></div>
+    <div id="law-error" class="error" role="alert"></div>
+    <div id="law-body"></div>
+    <div class="notice">Explanations quote only the law texts held in the project's /laws folder.</div>
+    <div id="law-voice" hidden>
+      <label for="lang">Listen in</label>
       <select id="lang">
         <option value="pcm">Pidgin</option>
         <option value="yo">Yoruba</option>
         <option value="ha">Hausa</option>
         <option value="ig">Igbo</option>
       </select>
-    </label>
-    <button id="listen" class="voice" hidden>Listen</button>
-    <audio id="player" controls hidden></audio>
-    <div id="listen-error" class="error"></div>
-    <div class="notice">This is guidance, not legal advice.</div>
+      <button id="listen" type="button">Listen</button>
+      <audio id="player" controls hidden></audio>
+      <div id="listen-error" class="error" role="alert"></div>
+    </div>
   </section>
 
-  <script>
-    const $ = (id) => document.getElementById(id);
-    const FIELD_LABELS = {
-      arrest_date: "Arrest date",
-      place_held: "Place held",
-      charge: "Charge",
-      remand_order_date: "Remand order date",
-      court_appearance_date: "Next court date",
+  <!-- Screen 4: take action -->
+  <section id="action" class="screen" aria-labelledby="action-title" hidden>
+    <h2 id="action-title">Take action</h2>
+    <div id="action-none" class="notice" hidden>No case yet. <a href="#start">Start a case</a>.</div>
+    <div id="action-error" class="error" role="alert"></div>
+    <div id="action-body" hidden>
+      <p id="office-line"><strong>To:</strong> <span id="office-name"></span></p>
+      <p class="legend" id="office-note"></p>
+      <div id="action-warnings"></div>
+      <label for="draft-text">Your request (you can edit it)</label>
+      <textarea id="draft-text" rows="14"></textarea>
+      <p class="legend" id="placeholders"></p>
+      <button id="copy-draft" class="primary" type="button">Copy</button>
+      <button id="new-draft" type="button">Make a new draft</button>
+      <div id="copy-status" class="notice" role="status"></div>
+      <div class="notice" id="action-label"></div>
+    </div>
+  </section>
+
+  <p class="notice">This is guidance, not legal advice.</p>
+</main>
+
+<nav class="tabs" aria-label="Screens">
+  <a href="#start" data-nav="start">Start</a>
+  <a href="#clock" data-nav="clock">Clock</a>
+  <a href="#law" data-nav="law">The law</a>
+  <a href="#action" data-nav="action">Take action</a>
+</nav>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const VIEWS = ["start", "clock", "law", "action"];
+  const RELATIONS = ["parent", "child", "sibling", "spouse", "friend", "lawyer", "other"];
+  const STATUS = {
+    "passed": { cls: "s-passed", label: "Passed" },
+    "due soon": { cls: "s-soon", label: "Due soon" },
+    "met late": { cls: "s-late", label: "Met late" },
+    "met": { cls: "s-met", label: "Met" },
+    "upcoming": { cls: "s-upcoming", label: "Upcoming" },
+    "unknown": { cls: "s-unknown", label: "Needs a date" },
+  };
+  const STATE = { caseId: null, selectedRule: null, extraction: null, clock: null };
+
+  // The case id is kept in this browser only, so a reload keeps the same case.
+  try { STATE.caseId = Number(localStorage.getItem("cw_case_id")) || null; } catch (e) { /* storage blocked */ }
+  function setCase(id) {
+    STATE.caseId = id;
+    try { localStorage.setItem("cw_case_id", String(id)); } catch (e) { /* storage blocked */ }
+  }
+
+  async function call(url, options) {
+    const response = await fetch(url, options);
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(body.detail || ("Request failed (" + response.status + ")"));
+    return body;
+  }
+  function jsonPost(url, data) {
+    return call(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(data) });
+  }
+  function days(n) { return n + (n === 1 ? " day" : " days"); }
+  function namesList() { return $("names").value.split(",").map((s) => s.trim()).filter(Boolean); }
+  function needCase(noteId, screenBodyIds) {
+    const missing = !STATE.caseId;
+    $(noteId).hidden = !missing;
+    screenBodyIds.forEach((id) => { $(id).hidden = missing; });
+    return !missing;
+  }
+
+  // ---- routing ----
+  function route() {
+    const name = (location.hash || "#start").slice(1);
+    const view = VIEWS.includes(name) ? name : "start";
+    VIEWS.forEach((v) => { $(v).hidden = v !== view; });
+    document.querySelectorAll("[data-nav]").forEach((a) => {
+      if (a.dataset.nav === view) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    });
+    document.title = "CaseWatch: " + ({ start: "Start a case", clock: "The clock", law: "What the law says", action: "Take action" })[view];
+    if (view === "clock") loadClock();
+    if (view === "law") loadLaw();
+    if (view === "action") loadDraft();
+    window.scrollTo(0, 0);
+  }
+  window.addEventListener("hashchange", route);
+
+  // ---- screen 1: start a case ----
+  function fillConfirm(extraction) {
+    STATE.extraction = extraction;
+    const f = extraction.fields;
+    $("f-arrest").value = f.arrest_date || "";
+    $("f-court").value = f.court_appearance_date || "";
+    $("f-remand").value = f.remand_order_date || "";
+    $("f-place").textContent = f.place_held || "not stated";
+    $("f-charge").textContent = f.charge || "not stated";
+    $("f-custody").value = "custody";
+    document.querySelectorAll("input[name=relation]").forEach((r) => { r.checked = false; });
+    $("extract-note").textContent = [extraction.label, ...extraction.warnings].filter(Boolean).join(" ");
+    $("start-error").textContent = "";
+    $("step-story").hidden = true;
+    $("step-confirm").hidden = false;
+    $("save-error").textContent = "";
+  }
+
+  $("extract").onclick = async () => {
+    $("start-error").textContent = "";
+    try {
+      const extraction = await jsonPost("/cases/extract", { story: $("story").value, names: namesList() });
+      fillConfirm(extraction);
+    } catch (err) {
+      $("start-error").textContent = err.message;
+    }
+  };
+  $("back-story").onclick = () => { $("step-confirm").hidden = true; $("step-story").hidden = false; };
+
+  $("save-case").onclick = async () => {
+    $("save-error").textContent = "";
+    const relation = document.querySelector("input[name=relation]:checked");
+    if (!relation) { $("save-error").textContent = "Choose who you are to this person."; return; }
+    const emptyToNull = (v) => (v ? v : null);
+    const body = {
+      case_code: "SAMPLE-" + Date.now(),
+      custody_status: $("f-custody").value,
+      arrest_date: emptyToNull($("f-arrest").value),
+      court_appearance_date: emptyToNull($("f-court").value),
+      remand_order_date: emptyToNull($("f-remand").value),
+      helper_relation: relation.value,
+      is_sample: true,
     };
-
-    async function call(url, options) {
-      const response = await fetch(url, options);
-      const body = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(body.detail || ("Request failed (" + response.status + ")"));
-      return body;
+    try {
+      const saved = await jsonPost("/cases", body);
+      setCase(saved.id);
+      STATE.selectedRule = null;
+      STATE.clock = null;
+      location.hash = "#clock";
+    } catch (err) {
+      $("save-error").textContent = err.message;
     }
+  };
 
-    function showFields(extraction) {
-      const lines = Object.keys(FIELD_LABELS).map((key) => {
-        const value = extraction.fields[key];
-        return FIELD_LABELS[key] + ": " + (value || "not stated");
+  // ---- screen 2: the clock ----
+  function deadlineDetail(d) {
+    if (d.status === "passed") return "Deadline " + d.deadline_date + ": " + days(d.days_overdue) + " overdue";
+    if (d.status === "due soon" || d.status === "upcoming") return "Deadline " + d.deadline_date + ": " + days(d.days_left) + " left";
+    if (d.status === "met") return "Met on " + d.completed_on;
+    if (d.status === "met late") return "Met late on " + d.completed_on + "; deadline was " + d.deadline_date;
+    return "Needs the arrest date to work out this deadline";
+  }
+
+  async function loadClock() {
+    $("clock-error").textContent = "";
+    if (!needCase("clock-none", ["clock-today", "deadlines", "clock-refresh"])) return;
+    try {
+      const data = await call("/cases/" + STATE.caseId + "/clock");
+      STATE.clock = data;
+      $("clock-today").textContent = "As of " + data.today + ". Each deadline is worked out from the law text.";
+      const list = $("deadlines");
+      list.textContent = "";
+      data.deadlines.forEach((d) => {
+        const st = STATUS[d.status] || STATUS.unknown;
+        const li = document.createElement("li");
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "card " + st.cls + (STATE.selectedRule === d.rule_id ? " selected" : "");
+        const title = document.createElement("strong");
+        title.textContent = d.title;
+        const badge = document.createElement("span");
+        badge.className = "badge";
+        badge.textContent = st.label;
+        const detail = document.createElement("small");
+        detail.textContent = deadlineDetail(d);
+        button.append(title, document.createElement("br"), badge, detail);
+        if (!d.verified) {
+          const note = document.createElement("small");
+          note.textContent = "Not yet checked by a lawyer.";
+          button.append(note);
+        }
+        button.onclick = () => { STATE.selectedRule = d.rule_id; location.hash = "#law"; };
+        li.append(button);
+        list.append(li);
       });
-      if (extraction.label) lines.unshift(extraction.label);
-      lines.push("This is guidance, not legal advice.");
-      return lines.join("\n");
+      if (!data.deadlines.length) $("clock-error").textContent = "No deadlines apply to this case yet.";
+    } catch (err) {
+      if (err.message === "case not found") { setCase(null); }
+      $("clock-error").textContent = err.message;
     }
+  }
+  $("clock-refresh").onclick = loadClock;
 
-    function showResult(extraction, transcript) {
-      const out = $("result");
-      out.hidden = false;
-      out.textContent = (transcript ? "Transcript:\n" + transcript + "\n\n" : "") + showFields(extraction);
-      $("explain-text").textContent = showFields(extraction);
+  // ---- screen 3: what the law says ----
+  async function loadLaw() {
+    $("law-error").textContent = "";
+    if (!needCase("law-none", ["law-picker", "law-body"])) return;
+    try {
+      if (!STATE.clock) STATE.clock = await call("/cases/" + STATE.caseId + "/clock");
+      const picker = $("law-picker");
+      picker.textContent = "";
+      const label = document.createElement("p");
+      label.className = "legend";
+      label.textContent = "Choose a deadline:";
+      picker.append(label);
+      const chips = document.createElement("div");
+      chips.className = "chips";
+      STATE.clock.deadlines.forEach((d) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "chip" ;
+        b.style.cursor = "pointer";
+        b.textContent = d.title;
+        b.setAttribute("aria-pressed", String(STATE.selectedRule === d.rule_id));
+        b.onclick = () => { STATE.selectedRule = d.rule_id; loadLaw(); };
+        chips.append(b);
+      });
+      picker.append(chips);
+      if (!STATE.selectedRule && STATE.clock.deadlines.length) STATE.selectedRule = STATE.clock.deadlines[0].rule_id;
+      if (!STATE.selectedRule) { $("law-body").textContent = "No deadline applies to this case yet."; return; }
+      const data = await call("/cases/" + STATE.caseId + "/deadlines/" + encodeURIComponent(STATE.selectedRule) + "/explain");
+      renderLaw(data);
+    } catch (err) {
+      $("law-error").textContent = err.message;
     }
+  }
 
-    function namesList() {
-      return $("names").value.split(",").map((s) => s.trim()).filter(Boolean);
+  function renderLaw(data) {
+    const body = $("law-body");
+    body.textContent = "";
+    const h = document.createElement("h2");
+    h.textContent = data.title;
+    body.append(h);
+    const status = document.createElement("p");
+    const st = STATUS[data.status] || STATUS.unknown;
+    const b = document.createElement("span");
+    b.className = "badge " + st.cls;
+    b.textContent = st.label + (data.deadline_date ? " (deadline " + data.deadline_date + ")" : "");
+    status.append(b);
+    body.append(status);
+
+    if (!data.law_text_available) {
+      const p = document.createElement("p");
+      p.className = "error";
+      p.textContent = data.reason;
+      body.append(p);
+    } else {
+      if (data.label) {
+        const p = document.createElement("p");
+        p.className = "legend";
+        p.textContent = data.label;
+        body.append(p);
+      }
+      if (data.quote) {
+        const q = document.createElement("blockquote");
+        q.className = "quote";
+        q.textContent = data.quote;
+        const cite = document.createElement("small");
+        cite.textContent = data.quote_source || data.source;
+        q.append(document.createElement("br"), cite);
+        body.append(q);
+      }
+      if (data.explanation) {
+        const e = document.createElement("div");
+        e.className = "out";
+        e.id = "explain-text";
+        e.textContent = data.explanation;
+        body.append(e);
+      }
     }
+    $("law-voice").hidden = !(data.explanation && STATE.voiceOn);
+    if (data.scope_note) {
+      const s = document.createElement("p");
+      s.className = "demo";
+      s.textContent = data.scope_note;
+      body.append(s);
+    }
+    data.warnings.forEach((w) => {
+      const p = document.createElement("p");
+      p.className = "legend";
+      p.textContent = w;
+      body.append(p);
+    });
+    const n = document.createElement("p");
+    n.className = "notice";
+    n.textContent = data.notice;
+    body.append(n);
+  }
 
-    $("extract").onclick = async () => {
-      $("start-error").textContent = "";
+  $("listen").onclick = async () => {
+    $("listen-error").textContent = "";
+    const text = $("explain-text") ? $("explain-text").textContent : "";
+    if (!text) return;
+    try {
+      const body = await jsonPost("/voice/tts", { text: text, target_language: $("lang").value });
+      const player = $("player");
+      player.hidden = false;
+      player.src = body.stream_url;
+      await player.play();
+    } catch (err) {
+      $("listen-error").textContent = err.message;
+    }
+  };
+
+  // ---- screen 4: take action ----
+  async function loadDraft(fresh) {
+    $("action-error").textContent = "";
+    if (!needCase("action-none", ["action-body"])) return;
+    try {
+      if (!STATE.clock) STATE.clock = await call("/cases/" + STATE.caseId + "/clock");
+      const chosen = STATE.clock.deadlines.find((d) => d.rule_id === STATE.selectedRule);
+      if (!STATE.clock.deadlines.some((d) => d.status === "passed")) {
+        $("action-body").hidden = true;
+        $("action-error").textContent = "No deadline has passed yet, so there is no request to draft.";
+        return;
+      }
+      // Draft for the deadline picked on the clock if it has passed; otherwise the first passed one.
+      const body = chosen && chosen.status === "passed" ? { rule_id: chosen.rule_id } : {};
+      const data = await jsonPost("/cases/" + STATE.caseId + "/actions/draft", body);
+      renderDraft(data);
+    } catch (err) {
+      $("action-body").hidden = true;
+      $("action-error").textContent = err.message;
+    }
+  }
+
+  function renderDraft(data) {
+    $("action-body").hidden = false;
+    $("office-name").textContent = data.office_name || "Choose an office when you send it [office name]";
+    $("office-note").textContent = data.office_note || "";
+    const warnings = $("action-warnings");
+    warnings.textContent = "";
+    [...(data.warnings || [])].forEach((w) => {
+      const p = document.createElement("p");
+      p.className = "legend";
+      p.textContent = w;
+      warnings.append(p);
+    });
+    if (!data.law_text_available) {
+      $("action-body").hidden = true;
+      $("action-error").textContent = data.reason;
+      return;
+    }
+    $("draft-text").value = data.draft;
+    $("placeholders").textContent = data.placeholders.length
+      ? "Fill in before sending: " + data.placeholders.join(", ")
+      : "";
+    $("action-label").textContent = (data.label ? data.label + " " : "") + data.notice;
+    $("copy-status").textContent = "";
+  }
+
+  $("copy-draft").onclick = async () => {
+    const text = $("draft-text").value;
+    try {
+      await navigator.clipboard.writeText(text);
+      $("copy-status").textContent = "Copied. Paste it into your message or letter.";
+    } catch (err) {
+      $("draft-text").select();
+      const ok = document.execCommand && document.execCommand("copy");
+      $("copy-status").textContent = ok ? "Copied." : "Select the text and copy it by hand.";
+    }
+  };
+  $("new-draft").onclick = () => {
+    if ($("draft-text").value && !confirm("Replace your edited draft with a new one?")) return;
+    loadDraft(true);
+  };
+
+  // ---- voice (optional) ----
+  STATE.voiceOn = false;
+  fetch("/voice/status")
+    .then((r) => r.json())
+    .then((status) => {
+      STATE.voiceOn = !!status.enabled;
+      if (status.enabled) document.querySelectorAll(".voice").forEach((el) => { el.hidden = false; });
+    })
+    .catch(() => { /* keep voice hidden if the status check fails */ });
+
+  // Record: capture a short clip, the server transcribes and reads it.
+  let recorder = null;
+  let chunks = [];
+  let stopTimer = null;
+  const MAX_RECORD_MS = 60000;
+  $("record").onclick = async () => {
+    $("start-error").textContent = "";
+    if (recorder && recorder.state === "recording") { recorder.stop(); return; }
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (err) {
+      $("start-error").textContent = "The microphone is not available: " + err.message;
+      return;
+    }
+    chunks = [];
+    recorder = new MediaRecorder(stream);
+    recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    recorder.onstop = async () => {
+      clearTimeout(stopTimer);
+      stream.getTracks().forEach((t) => t.stop());
+      $("record").textContent = "Record";
+      const type = recorder.mimeType || "audio/webm";
+      const form = new FormData();
+      form.append("file", new File([new Blob(chunks, { type })], "recording.webm", { type }));
+      namesList().forEach((n) => form.append("names", n));
       try {
-        const extraction = await call("/cases/extract", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ story: $("story").value, names: namesList() }),
-        });
-        showResult(extraction, "");
+        const body = await call("/voice/transcribe", { method: "POST", body: form });
+        if (body.extraction) {
+          $("story").value = body.transcript || "";
+          fillConfirm(body.extraction);
+          $("transcript").hidden = false;
+          $("transcript").textContent = "Transcript: " + (body.transcript || "");
+        } else {
+          $("start-error").textContent = "No speech was heard in the recording.";
+        }
       } catch (err) {
         $("start-error").textContent = err.message;
       }
     };
+    recorder.start();
+    $("record").textContent = "Stop";
+    stopTimer = setTimeout(() => { if (recorder.state === "recording") recorder.stop(); }, MAX_RECORD_MS);
+  };
 
-    // Record: capture a short clip, send it to the server, which transcribes and reads it.
-    let recorder = null;
-    let chunks = [];
-    let stopTimer = null;
-    const MAX_RECORD_MS = 60000; // keeps clips short, which keeps credits down
-
-    $("record").onclick = async () => {
-      $("start-error").textContent = "";
-      if (recorder && recorder.state === "recording") { recorder.stop(); return; }
-      let stream;
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      } catch (err) {
-        $("start-error").textContent = "The microphone is not available: " + err.message;
-        return;
-      }
-      chunks = [];
-      recorder = new MediaRecorder(stream);
-      recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
-      recorder.onstop = async () => {
-        clearTimeout(stopTimer);
-        stream.getTracks().forEach((t) => t.stop());
-        $("record").textContent = "Record";
-        const type = recorder.mimeType || "audio/webm";
-        const form = new FormData();
-        form.append("file", new File([new Blob(chunks, { type })], "recording.webm", { type }));
-        namesList().forEach((n) => form.append("names", n));
-        try {
-          const body = await call("/voice/transcribe", { method: "POST", body: form });
-          if (body.extraction) showResult(body.extraction, body.transcript);
-          else $("start-error").textContent = "No speech was heard in the recording.";
-        } catch (err) {
-          $("start-error").textContent = err.message;
-        }
-      };
-      recorder.start();
-      $("record").textContent = "Stop";
-      stopTimer = setTimeout(() => { if (recorder.state === "recording") recorder.stop(); }, MAX_RECORD_MS);
-    };
-
-    // Listen: the server mints a stream ticket; the browser plays the stream.
-    $("listen").onclick = async () => {
-      $("listen-error").textContent = "";
-      try {
-        const body = await call("/voice/tts", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ text: $("explain-text").textContent, target_language: $("lang").value }),
-        });
-        const player = $("player");
-        player.hidden = false;
-        player.src = body.stream_url;
-        await player.play();
-      } catch (err) {
-        $("listen-error").textContent = err.message;
-      }
-    };
-
-    // Show the voice buttons only when the server has a key.
-    fetch("/voice/status")
-      .then((r) => r.json())
-      .then((status) => {
-        if (status.enabled) document.querySelectorAll(".voice").forEach((el) => { el.hidden = false; });
-      })
-      .catch(() => { /* keep voice hidden if the status check fails */ });
-  </script>
+  route();
+</script>
 </body>
 </html>
