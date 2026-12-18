@@ -706,6 +706,114 @@ run ist on vercel
 
 ---
 
+### Task 23: Log the work after Task 22 (PRs, Vercel fixes, default model)
+
+**Time:** Fri 22:02 UTC
+
+**Prompt I gave the agent:**
+
+```
+yes, add task 23
+```
+
+Earlier prompts in this task, copied exactly, in the order they were given:
+
+```
+i cant see it i want to create a pr
+```
+
+```
+it is still not fixed on vercel
+```
+
+```
+fix all wat is meant to fix
+```
+
+```
+the frontend is not connected to te backend it still uses te previous interface
+```
+
+```
+merge PR #4
+```
+
+```
+pull request description
+```
+
+```
+extended escrioption for merge
+```
+
+```
+open pr
+```
+
+```
+run ist on vercel
+```
+
+```
+merge PR #5
+```
+
+```
+productino and review
+```
+
+```
+merge PR #7
+```
+
+```
+GEMINI_MODEL is not set
+```
+
+```
+GEMINI_MODEL is not set
+
+
+still te same
+```
+
+```
+merge PR #8
+```
+
+```
+all is working now
+```
+
+```
+do you recorrd all te process
+```
+
+**What the agent did, in order:**
+- **Pull requests:** created PR #3 (serve the React build), #4 (fixes from the open items, plus the committed React build), #5 (run the backend on Vercel), #6 (Vercel services config), #7 (remove `maxDuration` from the app service), #8 (default Gemini model).
+- **Merges:** the agent merged PR #4, #7 and #8, on your instruction. You merged PR #3 (20:46 UTC), #5 (21:22 UTC) and #6 (21:25 UTC) yourself; the agent did not merge them.
+- **Fixes after Task 22:**
+  - `frontend/dist` was gitignored, so a fresh checkout served the older page. The built app is now committed (`0f093c0`) and the ignore rule is removed.
+  - Vercel rejected `maxDuration` inside a service. Removed in PR #7 (`main`: `6b12384`'s predecessor, see the PR).
+  - On Vercel, `GEMINI_MODEL` did not reach the server, so every AI call failed with "GEMINI_MODEL is not set". The code now uses `gemini-3.5-flash-lite` when the variable is missing (PR #8). Setting `GEMINI_MODEL` still overrides it.
+- **Vercel project (set by you, not the agent):** the project `casewatch` was created from the repository, with the Services preset; the three environment variables (`GEMINI_API_KEY`, `GEMINI_MODEL`, `YARNGPT_API_KEY`) were added for Production and Preview.
+
+**How it was tested:**
+- `python -m pytest -q` (before PR #8): **178 passed**. The three tests that expected a 503 for a missing model now check the default model.
+- `npx tsc --noEmit`, `npx vitest run` (16 tests) and `npm run build`: passed before PR #7.
+- One live Gemini check of the extract endpoint with the default model: HTTP 200, arrest date read correctly.
+- The Vercel deployment was checked by you on the deployed site ("all is working now").
+
+**Not recorded earlier and now recorded here:** the PR merges, the commit that adds the React build, the `maxDuration` fix and the default model. The saved-case database on Vercel is still kept in `/tmp` and is lost on each redeploy.
+
+**Result:** worked. The site runs on Vercel, with the remaining limits listed above.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none saved to the repository_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -765,6 +873,7 @@ One line per task, added as work happens.
 | Fri 12:48 UTC | Task 8: POST /cases/extract with sample fallback (83 tests passing) | worked |
 | Fri 12:57 UTC | Task 9: YarnGPT voice, Listen and Record (108 tests passing; live test not run) | partly worked |
 | Fri 14:33 UTC | Task 10: The clock, POST /cases and GET /cases/{id}/clock, samples only (120 tests passing) | worked |
+| Fri 22:02 UTC | Task 23: log of the work after Task 22 (PRs #3 to #8, the committed React build, Vercel fixes, default Gemini model); Vercel site working | worked |
 | Fri 20:42 UTC | Task 19: backend serves the React build at / (175 Python tests passing; checked in browser on port 8000) | worked |
 | Fri 20:22 UTC | Task 18: typed story on the TypeScript pages with the live Gemini key; fixed direct links and reloads (175 Python, 14 frontend tests passing) | worked (names gap open) |
 | Fri 20:11 UTC | Task 17: TypeScript frontend from the Figma Make design, every backend route connected (175 Python, 14 frontend tests passing; browser check at 360px in sample mode) | worked |
