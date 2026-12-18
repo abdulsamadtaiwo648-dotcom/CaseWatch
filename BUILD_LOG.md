@@ -378,6 +378,41 @@ run the live draft check
 
 ---
 
+### Task 14: Mobile frontend with four screens
+
+**Time:** Fri 15:06 UTC
+
+**Prompt I gave the agent:**
+
+```
+Build it
+```
+
+(Plan for this task: "The screens", with the decisions "Build it" approved: saving only sample cases, and the relation stored with the case.)
+
+**What the agent produced:**
+- `static/index.html`: rewritten as one page with four screens, switched by URL hash: Start a case (story box, then an editable confirm form with the "Who are you to this person?" choice), The clock (deadlines coloured by status, days overdue in words), What the law says (explanation, quote, scope note, or the reason when the law text is missing), and Take action (editable draft, office, placeholders, Copy button). The Record, Read and Listen voice buttons are kept and shown only when the server has a YarnGPT key. Plain HTML, CSS and JavaScript, no libraries.
+- `app/models.py`: `helper_relation` column (one of parent, child, sibling, spouse, friend, lawyer, other), added to existing databases by a migration in `init_db`.
+- `app/main.py`: `POST /cases` accepts and returns `helper_relation`.
+- `tests/test_frontend_api.py`: 7 tests (relation saved, optional, invalid value refused, every option accepted, old database migrated, screens served on the home page).
+
+**Limits on saving, as agreed:** saving only accepts sample cases (`is_sample` must be true), and the page says so. Place held and charge are shown on the confirm form but not saved, because the case model has no fields for them yet.
+
+**How I tested it:**
+- `python -m pytest -q`: first run after the model change **150 passed**. After the frontend tests: **156 passed in 1.20s**.
+- Browser check with Playwright, using the bundled Chromium at 390px wide, device scale 2, run against the local server in sample mode (no Gemini or YarnGPT calls). The run goes through all four screens: confirm, save, clock, law and action, plus Copy. Checks: no horizontal scroll on any screen, no page errors. Result: "errors: none". Screenshots were checked by eye for the clock, take-action and confirm screens.
+- Bugs found by the browser check, now fixed: the take-action screen tried to draft for a deadline that had not passed (now it picks the first passed deadline, or says none has passed); a favicon request returned 404 (now an empty icon link).
+
+**Not tested:** Record and Listen with a real microphone or YarnGPT; the page with a real Gemini key; a real phone (checked at a 390px emulated viewport only).
+
+**Result:** worked.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none saved to the repository_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -437,6 +472,7 @@ One line per task, added as work happens.
 | Fri 12:48 UTC | Task 8: POST /cases/extract with sample fallback (83 tests passing) | worked |
 | Fri 12:57 UTC | Task 9: YarnGPT voice, Listen and Record (108 tests passing; live test not run) | partly worked |
 | Fri 14:33 UTC | Task 10: The clock, POST /cases and GET /cases/{id}/clock, samples only (120 tests passing) | worked |
+| Fri 15:06 UTC | Task 14: mobile frontend, four screens, relation stored, samples-only saving (156 tests passing; browser check at 390px) | worked |
 | Fri 15:02 UTC | Task 12b: live draft check, Gemini gemini-3.5-flash-lite, one call (found missing ACJA scope note, fixed in Task 13) | worked |
 | Fri 15:01 UTC | Task 13: ACJA scope note added to drafts (150 tests passing) | worked |
 | Fri 14:59 UTC | Task 12: Draft the request, POST /cases/{id}/actions/draft, AI chooses office from fixed list (147 tests passing; live Gemini not run) | worked |

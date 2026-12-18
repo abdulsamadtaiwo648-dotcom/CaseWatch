@@ -50,6 +50,9 @@ class CaseIn(BaseModel):
     remand_order_date: Optional[date] = None
     remand_review_date: Optional[date] = None
     is_sample: Literal[True] = Field(default=True, description="Must be true: only sample cases are stored")
+    helper_relation: Optional[Literal["parent", "child", "sibling", "spouse", "friend", "lawyer", "other"]] = Field(
+        default=None, description="Who the helper is to the person detained"
+    )
 
 
 def _case_json(case: models.Case) -> dict:
@@ -62,6 +65,7 @@ def _case_json(case: models.Case) -> dict:
         "remand_order_date": case.remand_order_date.isoformat() if case.remand_order_date else None,
         "remand_review_date": case.remand_review_date.isoformat() if case.remand_review_date else None,
         "is_sample": case.is_sample,
+        "helper_relation": case.helper_relation,
     }
 
 
