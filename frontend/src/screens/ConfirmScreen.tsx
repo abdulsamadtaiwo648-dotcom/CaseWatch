@@ -59,7 +59,6 @@ export default function ConfirmScreen({ details, setDetails, notFound, extractio
     setError("");
     setSaving(true);
     const body: NewCase = {
-      case_code: `SAMPLE-${Date.now()}`,
       custody_status: "custody",
       arrest_date: toIso(details.arrest),
       arrest_time: toIso(details.arrestTime),

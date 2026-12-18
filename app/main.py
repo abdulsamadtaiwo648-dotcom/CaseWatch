@@ -45,7 +45,8 @@ def extract_case(body: ExtractRequest) -> dict:
 # Only made-up sample cases may be stored during the hackathon (CLAUDE.md).
 
 class CaseIn(BaseModel):
-    case_code: str = Field(min_length=1, max_length=40)
+    case_code: Optional[str] = Field(default=None, min_length=1, max_length=40,
+                                     description="Left empty, the server gives the next KW-NNNN code")
     custody_status: Literal["custody", "bail"]
     arrest_date: Optional[date] = None
     court_appearance_date: Optional[date] = None
@@ -106,10 +107,12 @@ def create_case(body: CaseIn) -> dict:
     """Save a confirmed sample case. 409 if its case_code is already stored."""
     conn = _open_db()
     try:
-        case = models.Case(**body.model_dump())
+        values = body.model_dump()
+        values["case_code"] = values["case_code"] or models.next_case_code(conn)
+        case = models.Case(**values)
         if not models.insert_case(conn, case):
             raise HTTPException(status_code=409, detail="a case with this case_code already exists")
-        return _case_json(models.get_case(conn, body.case_code))
+        return _case_json(models.get_case(conn, case.case_code))
     finally:
         conn.close()
 
