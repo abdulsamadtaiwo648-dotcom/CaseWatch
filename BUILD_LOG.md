@@ -68,12 +68,35 @@ Read CLAUDE.md and README.md. Set up the project structure from the README, with
 
 ---
 
+### Task 2: Rules engine for legal deadlines
+
+**Time:** Fri 12:02 UTC
+
+**Prompt I gave the agent:**
+
+```
+Build the rules engine in app/rules.py that reads rules.json and returns each deadline's date and status (met, met late, due soon, upcoming, passed). Add rules for Constitution s.35 and ACJA s.296, marked unverified. Write pytest tests with fixed dates and run them.
+```
+
+**What the agent produced:** `app/rules.py` (loads `rules.json`, adds calendar months with month-end clamping, returns a `DeadlineResult` per applicable rule with date, status, days left and `verified` flag; takes `today` as a parameter). `rules.json` with three rules, all `verified: false`: Constitution s.35(4)(a) (2 months, custody), s.35(4)(b) (3 months, bail), ACJA s.296 (14 days from remand order). Added a sixth status, `unknown`, for when the anchor date is missing. `tests/test_rules.py` with 24 tests.
+
+**How I tested it:** `.venv/bin/python -m pytest -v`. First run: 12 failed, 12 passed. After the fix below: **24 passed in 0.04s**.
+
+**Result:** worked
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
 
 | Task | What the agent got wrong | How I found it | How it was fixed |
 | --- | --- | --- | --- |
+| 2 | The ACJA s.296 rule had empty `applies_when`, so it ran for every case. Any case with no remand order got an extra `unknown` result. 12 tests failed. | Pytest output on the first run | Added a `"*"` condition meaning "fact must be present", set the ACJA rule to require `remand_order_date`, and re-ran: 24 passed. |
 | | | | |
 
 ## Testing summary
@@ -105,3 +128,4 @@ One line per task, added as work happens.
 | Time | Task | Status |
 | --- | --- | --- |
 | Fri 12:01 UTC | Task 1: project skeleton from README layout | worked |
+| Fri 12:02 UTC | Task 2: rules engine for legal deadlines (24 tests passing) | worked |

@@ -1,4 +1,38 @@
 {
-  "_note": "Legal deadlines live here, not in code. Empty until a lawyer has checked each rule against the law text in /laws.",
-  "rules": []
+  "_note": "Legal deadlines live here, not in code. Every rule is unverified until a lawyer has checked it against the law text in /laws.",
+  "rules": [
+    {
+      "id": "const_s35_custody_court",
+      "title": "Brought before a court within 2 months (in custody)",
+      "source": "Constitution of the Federal Republic of Nigeria 1999, s.35(4)(a)",
+      "verified": false,
+      "note": "UNVERIFIED. Two months from arrest for a person in custody, written from memory of s.35(4)(a). Not yet checked against the law text.",
+      "applies_when": {"custody_status": "custody"},
+      "anchor": "arrest_date",
+      "deadline": {"months": 2},
+      "completed_by": "court_appearance_date"
+    },
+    {
+      "id": "const_s35_bail_court",
+      "title": "Brought before a court within 3 months (on bail)",
+      "source": "Constitution of the Federal Republic of Nigeria 1999, s.35(4)(b)",
+      "verified": false,
+      "note": "UNVERIFIED. Three months from arrest for a person released on bail, written from memory of s.35(4)(b). Not yet checked against the law text.",
+      "applies_when": {"custody_status": "bail"},
+      "anchor": "arrest_date",
+      "deadline": {"months": 3},
+      "completed_by": "court_appearance_date"
+    },
+    {
+      "id": "acja_s296_remand_14_days",
+      "title": "Remand order lasts 14 days unless the court extends it",
+      "source": "Administration of Criminal Justice Act 2015, s.296",
+      "verified": false,
+      "note": "UNVERIFIED. The 14-day limit is taken from the README, not yet checked against the law text. 'Remand review date' means the date the court extended the remand or the person was brought back before it.",
+      "applies_when": {"remand_order_date": "*"},
+      "anchor": "remand_order_date",
+      "deadline": {"days": 14},
+      "completed_by": "remand_review_date"
+    }
+  ]
 }
