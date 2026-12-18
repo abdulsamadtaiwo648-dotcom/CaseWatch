@@ -153,6 +153,19 @@ def _sample_draft(rule: dict, result: Any) -> str:
     )
 
 
+def scope_note_for(rule: dict) -> Optional[str]:
+    """The scope note for the helper, for rules under the ACJA. None for other rules."""
+    return explain.ACJA_SCOPE_NOTE if rule["source"].startswith(explain.ACJA_TITLE) else None
+
+
+def add_scope_note(draft: str, rule: dict) -> str:
+    """Put the scope note at the top of the draft, for the helper to delete before sending."""
+    note = scope_note_for(rule)
+    if note is None:
+        return draft
+    return f"[Note to you, delete before sending: {note}]\n\n{draft}"
+
+
 def draft_request(rule: dict, result: Any, today: date) -> dict:
     """Draft a request for one passed deadline. `result` is its DeadlineResult."""
     base = {
@@ -163,6 +176,7 @@ def draft_request(rule: dict, result: Any, today: date) -> dict:
         "status": result.status,
         "deadline_date": result.deadline_date.isoformat(),
         "days_overdue": rules.days_overdue(result),
+        "scope_note": scope_note_for(rule),
         "warnings": [] if rule["verified"] else [explain.UNVERIFIED_NOTE],
         "notice": ai.NOTICE,
     }
@@ -174,18 +188,18 @@ def draft_request(rule: dict, result: Any, today: date) -> dict:
                 "draft": None, "placeholders": [], "label": None, "draft_source": None, "reason": reason}
 
     if not os.getenv("GEMINI_API_KEY", "").strip():
-        draft = _sample_draft(rule, result)
+        letter = _sample_draft(rule, result)
         return {**base, "law_text_available": True, "office": None, "office_name": None,
                 "office_note": None, "office_verified": None, "office_options": list(OFFICE_INFO),
-                "draft": draft, "placeholders": placeholders_in(draft), "label": SAMPLE_LABEL,
-                "draft_source": "sample", "reason": None}
+                "draft": add_scope_note(letter, rule), "placeholders": placeholders_in(letter),
+                "label": SAMPLE_LABEL, "draft_source": "sample", "reason": None}
 
-    office, draft = _ask_gemini(rule, result, today)
+    office, letter = _ask_gemini(rule, result, today)
     info = OFFICE_INFO[office]
     warnings = list(base["warnings"])
     if not info["verified"]:
         warnings.append("The name of this office has not yet been checked against an official source.")
     return {**base, "warnings": warnings, "law_text_available": True, "office": office,
             "office_name": info["name"], "office_note": info["note"], "office_verified": info["verified"],
-            "office_options": list(OFFICE_INFO), "draft": draft, "placeholders": placeholders_in(draft),
-            "label": None, "draft_source": "gemini", "reason": None}
+            "office_options": list(OFFICE_INFO), "draft": add_scope_note(letter, rule),
+            "placeholders": placeholders_in(letter), "label": None, "draft_source": "gemini", "reason": None}

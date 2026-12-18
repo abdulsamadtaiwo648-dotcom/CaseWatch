@@ -173,3 +173,26 @@ def test_constitution_deadline_gets_no_draft_and_says_why(stub_gemini):
 def test_placeholders_skip_person_codes_and_repeats():
     text = "Dear [court name], for [PERSON-1] and [your name]. Sign [your name]."
     assert drafting.placeholders_in(text) == ["court name", "your name"]
+
+
+# --- scope note: the ACJA applies in federal courts and the FCT only -----------
+
+def test_acja_draft_starts_with_the_scope_note_without_a_key():
+    data = _draft(_case_id()).json()
+    assert data["draft"].startswith("[Note to you, delete before sending: ")
+    assert "federal courts and the FCT" in data["draft"]
+    assert data["scope_note"] == drafting.explain.ACJA_SCOPE_NOTE
+    assert not any("Note to you" in p for p in data["placeholders"])
+
+
+def test_acja_draft_with_gemini_starts_with_the_scope_note(stub_gemini):
+    stub_gemini(_reply("legal_aid", "Under section 15 the arrest must be recorded. [your name]"))
+    data = _draft(_case_id()).json()
+    assert data["draft"].startswith("[Note to you, delete before sending: ")
+    assert "Under section 15" in data["draft"]
+    assert data["placeholders"] == ["your name"]
+
+
+def test_scope_note_is_not_added_outside_the_acja():
+    rule = {"source": "Constitution of the Federal Republic of Nigeria 1999, s.35(4)(a)"}
+    assert drafting.add_scope_note("Dear sir", rule) == "Dear sir"

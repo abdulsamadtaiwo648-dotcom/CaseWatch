@@ -330,6 +330,28 @@ Decisions: plan approved on "Rules choose". Then, mid-task, the user wrote "the 
 
 ---
 
+### Task 13: Scope note added to ACJA drafts
+
+**Time:** Fri 15:10 UTC
+
+**Prompt I gave the agent:**
+
+```
+add the scope note to the draft
+```
+
+**What the agent produced:** `app/drafting.py`: an ACJA draft now starts with the note "[Note to you, delete before sending: The Administration of Criminal Justice Act 2015 applies in federal courts and the FCT...]". The note is kept out of the placeholder list. The response also carries a `scope_note` field. Drafts under other laws are unchanged. `tests/test_draft.py`: 3 new tests.
+
+**How I tested it:** `python -m pytest -q`: **150 passed in 1.06s**. No live Gemini call was made for this change.
+
+**Result:** worked.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -389,5 +411,6 @@ One line per task, added as work happens.
 | Fri 12:48 UTC | Task 8: POST /cases/extract with sample fallback (83 tests passing) | worked |
 | Fri 12:57 UTC | Task 9: YarnGPT voice, Listen and Record (108 tests passing; live test not run) | partly worked |
 | Fri 14:33 UTC | Task 10: The clock, POST /cases and GET /cases/{id}/clock, samples only (120 tests passing) | worked |
+| Fri 15:10 UTC | Task 13: ACJA scope note added to drafts (150 tests passing) | worked |
 | Fri 14:59 UTC | Task 12: Draft the request, POST /cases/{id}/actions/draft, AI chooses office from fixed list (147 tests passing; live Gemini not run) | worked |
 | Fri 14:49 UTC | Task 11: Explain the law, GET /cases/{id}/deadlines/{rule}/explain, quotes checked against /laws (134 tests passing; live Gemini not run) | worked |
