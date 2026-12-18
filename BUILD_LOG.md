@@ -686,6 +686,26 @@ run ist on vercel
 
 ---
 
+### Task 22: Vercel services config (app and frontend)
+
+**Time:** Fri 21:23 UTC
+
+**Prompt I gave the agent:** a request to configure the repository as a Vercel project with multiple services, with a suggested `vercel.json` to treat as a starting point, and asking for confirmation of the service names, public paths and bindings.
+
+**What the agent produced:** `vercel.json` with two services. `app` (root `.`, framework `fastapi`, entrypoint `api/index.py`, 60 s limit) and `frontend` (root `frontend`, framework `vite`, output `dist`). Public routes: `/cases` and `/voice` go to `app`; everything else goes to `frontend`.
+
+**Bindings:** none. The React app runs in the browser and calls relative paths (`/cases/...`), which the rewrites route. Bindings only apply to server-side calls between functions. The search for hardcoded hosts (`localhost`, `127.0.0.1`, port 8000) in `frontend/src` and `app/` found none.
+
+**How it was tested:** `python -m pytest -q`: **178 passed**. `vercel.json` parses (two services, five rewrites). `npx tsc --noEmit` and `npm run build`: pass. Not tested on Vercel: the schema for services keys (in particular `maxDuration` inside a service) was not checked against Vercel's schema from here.
+
+**Result:** worked locally. Needs confirmation of the service names and routes, and a Vercel deployment test.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none saved to the repository_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
