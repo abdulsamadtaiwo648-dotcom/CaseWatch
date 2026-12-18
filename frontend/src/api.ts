@@ -45,7 +45,7 @@ export function transcribeRecording(blob: Blob, names: string[]) {
 }
 
 export interface NewCase {
-  case_code: string;
+  case_code?: string; // left out: the server gives the next KW-NNNN code
   custody_status: "custody" | "bail";
   arrest_date: string | null;
   arrest_time: string | null;

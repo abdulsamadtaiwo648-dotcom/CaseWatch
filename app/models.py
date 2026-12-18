@@ -141,6 +141,20 @@ def _bool_to_db(value: Optional[bool]) -> Optional[int]:
     return None if value is None else (1 if value else 0)
 
 
+CASE_CODE_PREFIX = "KW-"
+
+
+def next_case_code(conn: sqlite3.Connection) -> str:
+    """The next case code after the highest KW-NNNN in the database, e.g. KW-0001, KW-0002.
+    Sample codes (SAMPLE-...) do not count."""
+    numbers = []
+    for row in conn.execute("SELECT case_code FROM cases WHERE case_code LIKE 'KW-%'"):
+        match = re.fullmatch(r"KW-(\d+)", row["case_code"])
+        if match:
+            numbers.append(int(match.group(1)))
+    return f"{CASE_CODE_PREFIX}{(max(numbers) if numbers else 0) + 1:04d}"
+
+
 def insert_case(conn: sqlite3.Connection, case: Case) -> bool:
     """Insert a case. Returns False (and changes nothing) if its case_code already exists."""
     if case.helper_relation is not None and case.helper_relation not in RELATIONS:

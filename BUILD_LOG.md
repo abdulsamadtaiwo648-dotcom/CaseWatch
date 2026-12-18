@@ -706,6 +706,42 @@ run ist on vercel
 
 ---
 
+### Task 29: Case codes KW-NNNN (bug 5), and the full flow on a phone-sized screen
+
+**Time:** Fri 22:18 UTC
+
+**Prompt I gave the agent:**
+
+```
+Generate case codes like KW-0001.
+Test the full flow on a phone-sized screen after deploying.
+```
+
+**What the agent produced:**
+- `app/models.py`: `next_case_code()` gives the next `KW-NNNN` after the highest existing one. Sample codes (`SAMPLE-...`) do not count.
+- `app/main.py`: `POST /cases` takes an optional `case_code`. If none is sent, the server gives the next code. A code sent by the client is kept.
+- `frontend/src`: the confirm form no longer sends its own `SAMPLE-<timestamp>` code.
+- `tests/test_case_codes.py`: the first code is KW-0001; codes count up; sample codes do not affect the sequence; a sent code is kept; the format goes past 9999 (KW-10000).
+
+**Full flow on a phone-sized screen (360px, sample mode, local server):** the flow ran from the Start screen through the sample story, the confirm form, save, the clock (case code KW-0001, seven steps), the law screen, and take action. No page errors, no horizontal scroll, no control under 44px.
+
+**Not done:**
+- **"After deploying":** the agent cannot reach the Vercel site from here (the network blocks it), so the flow was run locally, not on Vercel. It must be run again on the deployed site.
+- **Draft on this branch:** this branch is based on `main`, which does not yet have PR #12. So "Arrest recorded" still shows as passed here and drafts from it. With PR #12 merged, it shows as unknown.
+
+**How it was tested:**
+- `python -m pytest -q`: **183 passed**.
+- `npx tsc --noEmit`: no errors. `npx vitest run`: **16 passed**. `npm run build`: passes, and `frontend/dist` is rebuilt.
+- The full flow at 360px, as above.
+
+**Result:** worked for the case codes. The flow works locally; not yet checked on Vercel.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none saved to the repository_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -765,6 +801,7 @@ One line per task, added as work happens.
 | Fri 12:48 UTC | Task 8: POST /cases/extract with sample fallback (83 tests passing) | worked |
 | Fri 12:57 UTC | Task 9: YarnGPT voice, Listen and Record (108 tests passing; live test not run) | partly worked |
 | Fri 14:33 UTC | Task 10: The clock, POST /cases and GET /cases/{id}/clock, samples only (120 tests passing) | worked |
+| Fri 22:18 UTC | Task 29: case codes KW-NNNN (bug 5); full flow at 360px run locally (183 Python, 16 frontend tests passing); not yet run on Vercel | partly worked |
 | Fri 20:42 UTC | Task 19: backend serves the React build at / (175 Python tests passing; checked in browser on port 8000) | worked |
 | Fri 20:22 UTC | Task 18: typed story on the TypeScript pages with the live Gemini key; fixed direct links and reloads (175 Python, 14 frontend tests passing) | worked (names gap open) |
 | Fri 20:11 UTC | Task 17: TypeScript frontend from the Figma Make design, every backend route connected (175 Python, 14 frontend tests passing; browser check at 360px in sample mode) | worked |
