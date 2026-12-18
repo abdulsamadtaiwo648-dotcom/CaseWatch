@@ -9,6 +9,7 @@ Uses the standard library sqlite3 module, so no extra dependency is needed.
 
 from __future__ import annotations
 
+import os
 import re
 import sqlite3
 from dataclasses import dataclass
@@ -17,6 +18,9 @@ from pathlib import Path
 from typing import Optional
 
 DB_PATH = Path(__file__).resolve().parent.parent / "data" / "casewatch.db"
+# On Vercel the project folder is read-only; the database lives in /tmp there (it is not kept between deploys).
+if os.getenv("VERCEL"):
+    DB_PATH = Path("/tmp") / "casewatch.db"
 
 CUSTODY_STATUSES = ("custody", "bail")
 # "Who are you to this person?" The helper's relation to the detained person.

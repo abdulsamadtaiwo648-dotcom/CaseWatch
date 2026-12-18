@@ -660,6 +660,32 @@ fix all wat is meant to fix
 
 ---
 
+### Task 21: Run the backend on Vercel
+
+**Time:** Fri 21:10 UTC
+
+**Prompt I gave the agent:**
+
+```
+run ist on vercel
+```
+
+**What the agent produced:** `api/index.py`: the Vercel function entry, which runs the FastAPI app. `vercel.json`: builds the React app from `frontend/` into `frontend/dist`, sends `/cases` and `/voice` to the function (60 s limit), and serves everything else as the static site. `app/models.py`: on Vercel the database is `/tmp/casewatch.db`, because the project folder is read-only there, and it is not kept between deployments.
+
+**How it was tested:** `python -m pytest -q`: **178 passed in 2.47s**. `vercel.json` parses. With `VERCEL` set, the database path is `/tmp/casewatch.db`. `api/index.py` imports the app. The Vercel deployment itself has not been tested, because the agent cannot reach Vercel from here.
+
+**Needed in the Vercel project (not done by the agent):**
+1. Settings, Root Directory: set to the repository root (`.`), not `frontend`.
+2. Environment variables: `GEMINI_API_KEY`, `GEMINI_MODEL` (`gemini-3.5-flash-lite`), and `YARNGPT_API_KEY` if voice is wanted. These are kept out of git.
+
+**Result:** prepared, not yet deployed. Known limits: the saved-case database is not kept between deployments, and a cold start can take a few seconds.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none saved to the repository_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
