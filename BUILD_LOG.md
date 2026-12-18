@@ -514,6 +514,60 @@ Plan approved, then: "Yes, store on server" (for "Save as sent"). The question o
 
 ---
 
+### Task 17: TypeScript frontend built from the Figma Make design
+
+**Time:** Fri 20:11 UTC
+
+**Prompts I gave the agent (exact):**
+
+```
+typescript and put all te missing part and desing but dont use it to ditrupt or disorganise te design
+```
+
+```
+all backend api must connetc to te frontend
+```
+
+**Source:** the Figma Make file `g2SlUHKrOjL1qNjliRrl2R` (CaseWatch Detention App), read through the Figma tools: `src/App.tsx`, `src/index.css`, `package.json`. The design's layout, classes, icons and copy are kept. The design's own logic is replaced.
+
+**What the agent produced:**
+- `frontend/`: React 19 and TypeScript, Vite 8, Tailwind CSS 4. Screens in `src/screens/` (Start, Confirm, Clock, Law, Action, My cases). Shared layout in `src/components/` (sidebar, header, bottom bar, footer, step bar, status chip, icons, clock art). `src/App.tsx` only holds shared state and routing. `src/api.ts` is the only place that calls the backend. `src/lib/milestones.ts` ties the six clock steps to rules.json rules. `src/lib/status.ts` maps the engine's statuses to the design's labels.
+- Missing parts put into the design (the screens keep their layout): capital-offence and remand questions, and dates for arrest recorded, police bail or court, second review, show-cause, arraignment and release. My cases lists saved cases from the server.
+- `app/models.py`, `app/main.py`: the new facts stored on the case, with a migration for existing databases. `GET /cases` lists saved cases. The relation choices now include the design's (family, friend, lawyer, ngo, myself).
+- `app/rules.py`: days in custody (from an earlier step, unchanged here).
+- `data/sample_stories.json`: the design's sample story added as a fourth sample, with no arrest date, so the confirm form shows that field as not found. `tests/test_extract.py` counts updated to four.
+- `.gitignore`, `README.md`: updated for TypeScript, Tailwind and the credits (MIT libraries; Inter under the SIL Open Font License).
+
+**How the design's logic was replaced:** the timed "reading" animation is the real extract call; the statuses come from the clock (no date maths in the browser); the letter comes from the draft endpoint; the plain-language law copy in five languages is not used, because it was not from `/laws`; the explanation and quote come from the explain endpoint; browser speech is replaced by the YarnGPT routes; "Save as sent" is stored on the server; the sample case list is replaced by the server's list.
+
+**Decisions taken:**
+- "Met" and "upcoming" show as "On time". "Met late" shows as "Passed", with the words "Met late".
+- "Arrest recorded" with no record date shows "Unknown: ask the police station". The rules engine still reports it as passed. The engine is unchanged.
+- The remand step with no remand order date shows "Not started: we need the remand order date", and counts 14 days from the remand order date once it is given.
+- The Release rule (`acja_s296_6_release`) has no step in the design, so it is not shown on the clock.
+- The time of arrest is not stored; only the date is (the API stores dates).
+- The design's "WhatsApp" share is kept. "Upload a paper" reads `.txt` files only; other files are attached for display, and the app cannot read them.
+
+**Backend routes and frontend calls (checked):** 10 routes in `app/main.py` (`/cases` GET and POST, `/cases/extract`, `/cases/{id}/clock`, `/cases/{id}/deadlines/{rule}/explain`, `/cases/{id}/actions/draft`, `/cases/{id}/actions/sent`, `/cases/{id}/sent`, `/voice/status`, `/voice/tts`, `/voice/transcribe`). `frontend/src/routes.test.ts` checks that the paths called from `src/api.ts` match these exactly, and that every function in `api.ts` is used by a screen or component.
+
+**How I tested it:**
+- `python -m pytest -q`: **175 passed in 1.86s** (after the new fact and list tests, the relation list and the sample story).
+- `npx tsc --noEmit`: no errors.
+- `npx vitest run`: **14 passed** (4 files: api, status mapping, milestone rules, route coverage).
+- `npm run build`: type check and build pass.
+- Browser at 360px through the Vite dev server with the proxy to FastAPI, sample mode (no keys): the sample flow (story, confirm, clock, law, action) and My cases. Checked: no horizontal scroll, no control under 44px, no page errors; "Record voice" hidden (voice disabled). Shown: "Held for 291 days", the banner "1 deadline passed — 289 days overdue", "Unknown: ask the police station" on the arrest step, the server's letter with the scope note.
+- A fix found by the screenshot review: steps with no date showed "Date not confirmed" then the reason on the same line. Fixed; type check and tests re-run.
+
+**Not tested:** a live Gemini key on the TypeScript pages; YarnGPT Record and Listen; a real phone; the release step.
+
+**Result:** worked, with the points above to check.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none saved to the repository_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -573,6 +627,7 @@ One line per task, added as work happens.
 | Fri 12:48 UTC | Task 8: POST /cases/extract with sample fallback (83 tests passing) | worked |
 | Fri 12:57 UTC | Task 9: YarnGPT voice, Listen and Record (108 tests passing; live test not run) | partly worked |
 | Fri 14:33 UTC | Task 10: The clock, POST /cases and GET /cases/{id}/clock, samples only (120 tests passing) | worked |
+| Fri 20:11 UTC | Task 17: TypeScript frontend from the Figma Make design, every backend route connected (175 Python, 14 frontend tests passing; browser check at 360px in sample mode) | worked |
 | Fri 15:37 UTC | Task 16: React (Vite) frontend in /frontend, 360px checks, Save as sent on server, days in custody (166 Python and 13 frontend tests passing) | worked |
 | Fri 15:31 UTC | Decision: React (Vite) frontend in /frontend, planned; docs updated, not built | decided |
 | Fri 15:28 UTC | Task 15: typed story to finished draft on a phone-sized browser, live Gemini (159 tests passing; two bugs fixed) | worked |

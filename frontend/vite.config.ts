@@ -1,10 +1,11 @@
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
 
 // In development the browser talks to Vite on port 5173. Vite forwards the
-// backend routes to FastAPI on port 8000, so the page and API share one origin.
+// backend routes to FastAPI on port 8000, so the page and the API share one origin.
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), tailwindcss()],
   server: {
     proxy: {
       "/cases": "http://localhost:8000",
@@ -12,5 +13,5 @@ export default defineConfig({
     },
   },
   build: { outDir: "dist" },
-  test: { environment: "node", include: ["src/**/*.test.js"] },
+  test: { environment: "node", include: ["src/**/*.test.ts"] },
 });

@@ -69,9 +69,9 @@ def _use_stub(monkeypatch, models):
 
 # --- the sample stories themselves ----------------------------------------
 
-def test_three_sample_stories_and_one_is_pidgin():
-    assert len(SAMPLES) == 3
-    assert sum(1 for s in SAMPLES if s["language"] == "Pidgin") == 1
+def test_four_sample_stories_and_two_are_pidgin():
+    assert len(SAMPLES) == 4
+    assert sum(1 for s in SAMPLES if s["language"] == "Pidgin") == 2
 
 
 def test_sample_stories_contain_no_names_outside_their_own_names_list():
@@ -84,7 +84,7 @@ def test_sample_stories_contain_no_names_outside_their_own_names_list():
 
 # --- without a key: labelled sample, nothing sent -------------------------
 
-@pytest.mark.parametrize("index", range(3), ids=SAMPLE_IDS)
+@pytest.mark.parametrize("index", range(4), ids=SAMPLE_IDS)
 def test_no_key_returns_labelled_sample_for_each_sample_story(no_key, index):
     sample = SAMPLES[index]
     response = client.post("/cases/extract", json={"story": sample["story"], "names": sample["names"]})
@@ -115,7 +115,7 @@ def test_no_key_makes_no_network_call(no_key, monkeypatch):
 
 # --- with a key: stub model, check what would be sent -----------------------
 
-@pytest.mark.parametrize("index", range(3), ids=SAMPLE_IDS)
+@pytest.mark.parametrize("index", range(4), ids=SAMPLE_IDS)
 def test_with_key_returns_fields_read_from_each_sample_story(with_key, monkeypatch, index):
     models = StubModels(reply_for=_reply_with_expected_fields)
     _use_stub(monkeypatch, models)
@@ -129,7 +129,7 @@ def test_with_key_returns_fields_read_from_each_sample_story(with_key, monkeypat
     assert body["warnings"] == []
 
 
-@pytest.mark.parametrize("index", range(3), ids=SAMPLE_IDS)
+@pytest.mark.parametrize("index", range(4), ids=SAMPLE_IDS)
 def test_no_name_from_a_sample_story_reaches_gemini(with_key, monkeypatch, index):
     models = StubModels(reply_for=_reply_with_expected_fields)
     _use_stub(monkeypatch, models)

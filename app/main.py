@@ -49,10 +49,23 @@ class CaseIn(BaseModel):
     court_appearance_date: Optional[date] = None
     remand_order_date: Optional[date] = None
     remand_review_date: Optional[date] = None
+    arrest_recorded_date: Optional[date] = None
+    police_bail_or_court_date: Optional[date] = None
+    second_review_date: Optional[date] = None
+    show_cause_hearing_date: Optional[date] = None
+    arraignment_date: Optional[date] = None
+    release_date: Optional[date] = None
+    capital_offence: Optional[bool] = Field(default=None, description="Is the offence punishable by death? None if not known")
+    still_on_remand: Optional[bool] = None
+    remand_extended: Optional[bool] = None
     is_sample: Literal[True] = Field(default=True, description="Must be true: only sample cases are stored")
-    helper_relation: Optional[Literal["parent", "child", "sibling", "spouse", "friend", "lawyer", "other"]] = Field(
+    helper_relation: Optional[Literal["parent", "child", "sibling", "spouse", "family", "friend", "lawyer", "ngo", "myself", "other"]] = Field(
         default=None, description="Who the helper is to the person detained"
     )
+
+
+DATE_RESPONSE_FIELDS = models.DATE_FIELDS
+BOOL_RESPONSE_FIELDS = models.BOOL_FIELDS
 
 
 def _case_json(case: models.Case) -> dict:
@@ -60,10 +73,9 @@ def _case_json(case: models.Case) -> dict:
         "id": case.id,
         "case_code": case.case_code,
         "custody_status": case.custody_status,
-        "arrest_date": case.arrest_date.isoformat() if case.arrest_date else None,
-        "court_appearance_date": case.court_appearance_date.isoformat() if case.court_appearance_date else None,
-        "remand_order_date": case.remand_order_date.isoformat() if case.remand_order_date else None,
-        "remand_review_date": case.remand_review_date.isoformat() if case.remand_review_date else None,
+        **{name: getattr(case, name).isoformat() if getattr(case, name) else None
+           for name in DATE_RESPONSE_FIELDS},
+        **{name: getattr(case, name) for name in BOOL_RESPONSE_FIELDS},
         "is_sample": case.is_sample,
         "helper_relation": case.helper_relation,
     }
@@ -73,6 +85,16 @@ def _open_db():
     conn = models.connect(models.DB_PATH)
     models.init_db(conn)
     return conn
+
+
+@app.get("/cases")
+def list_saved_cases() -> dict:
+    """Every saved case. All are sample cases; the list is for the My cases screen."""
+    conn = _open_db()
+    try:
+        return {"cases": [_case_json(case) for case in models.list_cases(conn)]}
+    finally:
+        conn.close()
 
 
 @app.post("/cases", status_code=201)
