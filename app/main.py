@@ -7,7 +7,7 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from app import ai, explain, models, rules, voice
+from app import ai, drafting, explain, models, rules, voice
 
 app = FastAPI(title="CaseWatch")
 
@@ -150,6 +150,44 @@ def explain_deadline(case_id: int, rule_id: str, today: Optional[date] = None) -
     except explain.ExplainError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     return {"case_id": case.id, "today": check_day.isoformat(), **body}
+
+
+class DraftIn(BaseModel):
+    rule_id: Optional[str] = Field(default=None, description="The deadline to draft for. Omit for the first passed deadline.")
+
+
+@app.post("/cases/{case_id}/actions/draft")
+def draft_deadline_request(case_id: int, body: Optional[DraftIn] = None, today: Optional[date] = None) -> dict:
+    """Draft a short request to the right office for a passed deadline.
+    The office comes from rules.json. Only passed deadlines are drafted for."""
+    conn = _open_db()
+    try:
+        case = models.get_case_by_id(conn, case_id)
+    finally:
+        conn.close()
+    if case is None:
+        raise HTTPException(status_code=404, detail="case not found")
+
+    check_day = today or date.today()
+    try:
+        results = rules.evaluate(case.facts(), check_day)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    try:
+        result = drafting.choose_rule(results, body.rule_id if body else None)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    rule = next(r for r in rules.load_rules() if r["id"] == result.rule_id)
+    try:
+        payload = drafting.draft_request(rule, result, check_day)
+    except ai.AIConfigError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except drafting.DraftError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return {"case_id": case.id, "today": check_day.isoformat(), **payload}
 
 
 # --- voice (YarnGPT). The key never leaves the server. ---------------------

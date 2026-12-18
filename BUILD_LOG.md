@@ -304,6 +304,32 @@ Plan approved before the build: "Go ahead".
 
 ---
 
+### Task 12: Draft the request (POST /cases/{id}/actions/draft)
+
+**Time:** Fri 14:59 UTC
+
+**Prompt I gave the agent:**
+
+```
+Draft the request
+
+"Next task: Add POST /cases/{id}/actions/draft. For a passed deadline, Gemini drafts a short request to the right office (Legal Aid Council, the court, or a human rights body) with the facts and law section filled in."
+```
+
+Decisions: plan approved on "Rules choose". Then, mid-task, the user wrote "the ai sohuld ave a decision", so the office is chosen by the AI from the fixed list in `app/drafting.py`, and the code refuses any choice outside that list. The `office` field added to `rules.json` was removed again.
+
+**What the agent produced:** `app/drafting.py`: only passed deadlines are drafted for; the law quote is checked against `/laws` with the explain endpoint's check; Gemini chooses one office key and writes the draft; the reply must name the section; placeholders are listed for the family to fill in. Without a key, the response is a labelled template with no office chosen. `app/main.py`: `POST /cases/{id}/actions/draft`, which takes an optional `rule_id` (the first passed deadline is used if none is given). `tests/test_draft.py`: 13 tests with a stubbed Gemini. The National Human Rights Commission name is marked as not yet checked.
+
+**How I tested it:** `python -m pytest -q`: first run **146 passed, 1 failed**. The failure was a test that looked for "[your name]" in the placeholder list, which holds names without brackets. Test corrected. Re-run: **147 passed in 1.17s**. No live Gemini call was made.
+
+**Result:** worked.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -319,6 +345,7 @@ The judges want to see that I checked the agent's work. Record each real mistake
 | 7 | Before the first run, two tests were wrong: a muddled restore assertion, and a guard test that expected a raise where redaction was actually correct. | Re-reading the test file before running it | Restore test checks full names come back and no codes remain. Guard test now breaks redaction on purpose with monkeypatch to prove the guard raises. |
 | 8 | **Privacy bug in task 7's `redact()`:** names were replaced one at a time, so a shared surname was replaced inside another person's full name. "Grace Eze" was redacted first, leaving "Chidi [PERSON-1]" in place of "Chidi Eze". | The story 2 test (two people named Eze) failed on the first run | `redact()` now replaces all full names first, then single name words. Regression test added in `tests/test_privacy.py`. |
 | 8 | The test helper that matched the stub's reply to a sample story used plain string replacement, so story 2 (where "Chidi" appears alone) did not match. The stub returned an empty reply. | Failing test output showed `{'arrest_date': None}` for story 2 | Helper now uses the same `redact()` as the app. |
+| 12 | A test looked for "[your name]" in the placeholder list, but placeholders are listed without their brackets. 1 failed. | Pytest output on the first run | Test now checks for "your name". Re-run: 147 passed. |
 | 11 | The test for the extension rule (`acja_s296_2_extension`) called the endpoint with a plain case. That rule needs `still_on_remand`, which no stored case supplies, so the endpoint returned 404 and the test failed. | Pytest output on the first run | The test calls `explain_rule` directly with a made-up result for that rule. Re-run: 134 passed. The missing `still_on_remand` fact is a gap, not fixed here. |
 | 10 | The test for a case with no arrest date expected an empty deadline list. The rules engine correctly lists each applicable rule with status `unknown`. 1 failed. | Pytest output on the first run | Test now asserts that the rules are listed with status `unknown` and no deadline date. Re-run: 120 passed. |
 
@@ -362,4 +389,5 @@ One line per task, added as work happens.
 | Fri 12:48 UTC | Task 8: POST /cases/extract with sample fallback (83 tests passing) | worked |
 | Fri 12:57 UTC | Task 9: YarnGPT voice, Listen and Record (108 tests passing; live test not run) | partly worked |
 | Fri 14:33 UTC | Task 10: The clock, POST /cases and GET /cases/{id}/clock, samples only (120 tests passing) | worked |
+| Fri 14:59 UTC | Task 12: Draft the request, POST /cases/{id}/actions/draft, AI chooses office from fixed list (147 tests passing; live Gemini not run) | worked |
 | Fri 14:49 UTC | Task 11: Explain the law, GET /cases/{id}/deadlines/{rule}/explain, quotes checked against /laws (134 tests passing; live Gemini not run) | worked |
