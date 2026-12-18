@@ -777,6 +777,60 @@ vercel
 
 ---
 
+## Bugs found by testing
+
+Bugs found when the live site was tested by hand, and the fixes for them. Each bug has its own entry.
+
+### Bug 1: a saved case must be visible only to the device that owns it
+
+**Time:** Thu 23:12 UTC
+
+**Prompt I gave the agent:**
+
+```
+Fix these bugs found in live testing: 1. GET /cases must return only cases owned by this device's helper key (see the case code + PIN plan). Never return all cases. 2. Check whether SQLite resets on Vercel cold starts. If it does, move to Turso or Vercel Postgres. 3. Send today's date (Africa/Lagos) to Gemini so 'Monday night' becomes a real date. 4. Add place_of_arrest, and don't copy the arrest place into place_held. 5. Use Africa/Lagos for 'today' in the clock. 6. Only show 'Clinic workspace' when the helper is a lawyer or NGO. Add a test for each, and log them in BUILD_LOG.md under 'Bugs found by testing'.
+```
+
+Then, for item 1 only: `start from 1 it is for opening case on antote device and te device key is created by te code not semt to tee ai`
+
+(This entry covers item 1. Items 2 to 6 are listed below and are not done in this entry.)
+
+**What the agent produced:**
+- `app/access.py` (new): a device key is hashed with SHA-256 before it is stored; a case PIN (4 to 6 digits) is stored as a salted PBKDF2-SHA256 hash (200,000 rounds).
+- `app/models.py`: a `case_access` table (case, device hash, time added), and `owner_hash` and `pin_hash` columns on `cases`. Samples have no owner and are visible to every device.
+- `app/main.py`: every case route needs the `X-Device-Key` header (at least 16 characters, otherwise 401). `GET /cases` returns only the samples and the cases this device owns or has opened. Any other case gets 404. `POST /cases` requires a PIN and makes the sending device the owner. New `POST /cases/open` takes a case code and PIN; a wrong code or PIN gets the same 404, so codes cannot be tried one by one.
+- `frontend/src/api.ts`: a random device key is made once and kept in the browser's localStorage. It is sent as `X-Device-Key` on every request. It is never sent to the AI (the AI calls use only the story text and names). New `openCase()`.
+- `frontend/src/screens/ConfirmScreen.tsx`: a PIN field (4 to 6 digits) is required before saving. The PIN is never shown again after saving.
+- `frontend/src/screens/CasesScreen.tsx`: an "Open a case saved on another phone" form (case code and PIN).
+- `tests/test_device_access.py` (new, 11 tests): one device cannot see or read another device's case; samples are visible to all; no key gives 401; a short key gives 401; the right code and PIN open a case; a wrong PIN or unknown code gives 404 and grants nothing; a PIN that is not 4 to 6 digits gives 422; a case without a PIN gives 422; the PIN and device key are stored as hashes; neither appears in the JSON.
+- Existing tests now send the device key and a PIN (`test_case_codes.py`, `test_case_facts.py`, `test_cases_api.py`, `test_draft.py`, `test_explain.py`, `test_frontend_api.py`, `test_sent_and_custody.py`).
+- `frontend/src/api.test.ts`: the header is sent on every call, and `openCase` posts to `/cases/open` without a device key in the body.
+- `tests/conftest.py`: the Postgres clean-up also empties `case_access`, which references `cases`.
+
+**How it was tested:**
+- `python -m pytest -q` on SQLite: **194 passed**.
+- `POSTGRES_URL=postgresql://casewatch:casewatch-test@127.0.0.1:5432/casewatch_test python -m pytest -q` against local PostgreSQL 16: **192 passed, 2 skipped** (the two SQLite-only migration tests).
+- `npx tsc --noEmit` and `npx vitest run` in `frontend/`: **18 passed** (4 files).
+- `npm run build`: passes; `frontend/dist` rebuilt.
+
+**Not tested:** in a real browser on two phones, and on the deployed Vercel site (which needs this branch merged and deployed). The device key is kept in localStorage, so a family who clears site data loses access to their own cases unless they open them again with the code and PIN.
+
+**Result:** worked locally (both databases, plus the frontend tests). Not yet checked in a browser.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none saved to the repository_
+
+### Bugs 2 to 6: not done in this entry
+
+- Bug 2 (Turso or Vercel Postgres): the SQLite file is in `/tmp` on Vercel, so it resets. Postgres storage is in place (Task 30); the deployed project still needs its Postgres database connected.
+- Bug 3 (today's date to Gemini): not started.
+- Bug 4 (place of arrest): done in Task 28 (PR #13, not yet merged).
+- Bug 5 (Africa/Lagos for "today" in the clock): not started.
+- Bug 6 ("Clinic workspace" only for a lawyer or NGO): not started.
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -796,8 +850,13 @@ The judges want to see that I checked the agent's work. Record each real mistake
 | 11 | The test for the extension rule (`acja_s296_2_extension`) called the endpoint with a plain case. That rule needs `still_on_remand`, which no stored case supplies, so the endpoint returned 404 and the test failed. | Pytest output on the first run | The test calls `explain_rule` directly with a made-up result for that rule. Re-run: 134 passed. The missing `still_on_remand` fact is a gap, not fixed here. |
 | 10 | The test for a case with no arrest date expected an empty deadline list. The rules engine correctly lists each applicable rule with status `unknown`. 1 failed. | Pytest output on the first run | Test now asserts that the rules are listed with status `unknown` and no deadline date. Re-run: 120 passed. |
 
-| | | | |
+| Bug 1 | `tests/test_case_facts.py`: the list test expected only its own cases, but samples are shared with every device, so 3 sample cases appeared too. | Pytest output on the first run | Test compares only the `SAMPLE-LIST-*` codes. Re-run: 194 passed. |
+| Bug 1 | The Postgres clean-up did not empty `case_access`, which references `cases`, so the truncate would fail on Postgres. | Read the schema before the Postgres run | Added `case_access` to the truncate. Re-run on Postgres: 192 passed, 2 skipped. |
+| Bug 1 | The hash test called `models.connect()` without a path. Its default path was fixed when the module loaded, so the test read another database. 1 failed. | Pytest output on the first run | Passes `models.DB_PATH`. Re-run: 194 passed. |
+| Bug 1 | `import os` was placed above the module docstring, so the docstring was no longer one. | Reading the file | Moved below the docstring. |
+| Bug 1 | `deviceKey` was exported from `api.ts`, which made the route-coverage test fail (an exported function with no screen using it). | `npx vitest run` | Made the function private again. Re-run: 18 passed. |
 
+## Testing summary
 ## Testing summary
 
 | Part | How it was tested | Status |
@@ -849,3 +908,4 @@ One line per task, added as work happens.
 | Fri 15:01 UTC | Task 13: ACJA scope note added to drafts (150 tests passing) | worked |
 | Fri 14:59 UTC | Task 12: Draft the request, POST /cases/{id}/actions/draft, AI chooses office from fixed list (147 tests passing; live Gemini not run) | worked |
 | Fri 14:49 UTC | Task 11: Explain the law, GET /cases/{id}/deadlines/{rule}/explain, quotes checked against /laws (134 tests passing; live Gemini not run) | worked |
+| Thu 23:12 UTC | Bug 1: per-device case access, device key header, PIN on save, open a case with code and PIN (194 SQLite, 192 Postgres with 2 skipped, 18 frontend tests passing); not yet checked in a browser | worked (browser check and Bugs 2 to 6 still to do) |

@@ -36,3 +36,29 @@ describe("api", () => {
     expect(JSON.parse(options.body as string)).toEqual({});
   });
 });
+
+describe("device key", () => {
+  let original: typeof fetch;
+  beforeEach(() => { original = globalThis.fetch; });
+  afterEach(() => { globalThis.fetch = original; });
+
+  it("sends the same X-Device-Key header on every backend call", async () => {
+    const fetchMock = mockFetch(200, { cases: [] });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    await api.listCases();
+    await api.listCases();
+    const keys = fetchMock.mock.calls.map(([, init]) => new Headers((init as RequestInit | undefined)?.headers).get("X-Device-Key"));
+    expect(keys[0]).toMatch(/^[0-9a-f]{48}$/);
+    expect(keys[1]).toBe(keys[0]);
+  });
+
+  it("opens a case by posting its code and PIN to /cases/open, without any device key in the body", async () => {
+    const fetchMock = mockFetch(200, { id: 7, case_code: "KW-0007" });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    await api.openCase("KW-0007", "4821");
+    const [path, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(path).toBe("/cases/open");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(String(init.body))).toEqual({ case_code: "KW-0007", pin: "4821" });
+  });
+});

@@ -41,6 +41,12 @@ CREATE TABLE IF NOT EXISTS cases (
     is_sample             INTEGER NOT NULL DEFAULT 1,
     helper_relation       TEXT
 );
+CREATE TABLE IF NOT EXISTS case_access (
+    case_id     INTEGER NOT NULL REFERENCES cases(id),
+    device_hash TEXT NOT NULL,
+    added_at    TEXT NOT NULL,
+    PRIMARY KEY (case_id, device_hash)
+);
 CREATE TABLE IF NOT EXISTS sent_requests (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     case_id     INTEGER NOT NULL REFERENCES cases(id),
@@ -69,7 +75,7 @@ ARREST_TIME_FIELD = "arrest_time"
 # Yes/no facts the rules read. None means not yet known, so a rule that needs it does not apply.
 BOOL_FIELDS = ("capital_offence", "still_on_remand", "remand_extended")
 # Columns added to databases made before they existed.
-EXTRA_COLUMNS = {"helper_relation": "TEXT", ARREST_TIME_FIELD: "TEXT", **{name: "TEXT" for name in DATE_FIELDS if name not in (
+EXTRA_COLUMNS = {"helper_relation": "TEXT", "owner_hash": "TEXT", "pin_hash": "TEXT", ARREST_TIME_FIELD: "TEXT", **{name: "TEXT" for name in DATE_FIELDS if name not in (
     "arrest_date", "court_appearance_date", "remand_order_date", "remand_review_date")},
     **{name: "INTEGER" for name in BOOL_FIELDS}}
 
@@ -94,6 +100,8 @@ class Case:
     is_sample: bool = True
     helper_relation: Optional[str] = None
     arrest_time: Optional[str] = None
+    owner_hash: Optional[str] = None  # hash of the creating device's key; never sent to the browser
+    pin_hash: Optional[str] = None  # salted hash of the case PIN; never sent to the browser
     id: Optional[int] = None
 
     def facts(self) -> dict:
@@ -212,8 +220,10 @@ def insert_case(conn, case: Case) -> bool:
         **{name: _parse_optional_date(getattr(case, name)) for name in DATE_FIELDS},
         **{name: _bool_to_db(getattr(case, name)) for name in BOOL_FIELDS},
         ARREST_TIME_FIELD: _parse_optional_time(case.arrest_time),
+        "owner_hash": case.owner_hash,
+        "pin_hash": case.pin_hash,
     }
-    names = ["case_code", "custody_status", "is_sample", "helper_relation", *DATE_FIELDS, *BOOL_FIELDS, ARREST_TIME_FIELD]
+    names = ["case_code", "custody_status", "is_sample", "helper_relation", *DATE_FIELDS, *BOOL_FIELDS, ARREST_TIME_FIELD, "owner_hash", "pin_hash"]
     placeholders = ", ".join(f":{name}" for name in names)
     cursor = conn.execute(
         f"INSERT INTO cases ({', '.join(names)}) VALUES ({placeholders}) ON CONFLICT (case_code) DO NOTHING",
@@ -233,6 +243,8 @@ def _row_to_case(row: sqlite3.Row) -> Case:
         **{name: date.fromisoformat(row[name]) if row[name] else None for name in DATE_FIELDS},
         **{name: None if row[name] is None else bool(row[name]) for name in BOOL_FIELDS},
         arrest_time=row[ARREST_TIME_FIELD],
+        owner_hash=row["owner_hash"],
+        pin_hash=row["pin_hash"],
     )
 
 
@@ -270,3 +282,31 @@ def list_sent(conn, case_id: int) -> list[dict]:
         " WHERE case_id = ? ORDER BY id", (case_id,),
     ).fetchall()
     return [dict(row) for row in rows]
+
+
+def list_cases_for_device(conn, device: str) -> list[Case]:
+    """The sample cases, plus the cases this device created or was given access to."""
+    rows = conn.execute(
+        "SELECT * FROM cases WHERE (is_sample = 1 AND owner_hash IS NULL)"
+        " OR id IN (SELECT case_id FROM case_access WHERE device_hash = ?) ORDER BY id",
+        (device,),
+    ).fetchall()
+    return [_row_to_case(row) for row in rows]
+
+
+def device_can_access(conn, case: Case, device: str) -> bool:
+    if case.owner_hash is None and case.is_sample:
+        return True
+    row = conn.execute(
+        "SELECT 1 AS ok FROM case_access WHERE case_id = ? AND device_hash = ?", (case.id, device)
+    ).fetchone()
+    return row is not None
+
+
+def grant_access(conn, case_id: int, device: str, added_at: str) -> None:
+    conn.execute(
+        "INSERT INTO case_access (case_id, device_hash, added_at) VALUES (?, ?, ?)"
+        " ON CONFLICT (case_id, device_hash) DO NOTHING",
+        (case_id, device, added_at),
+    )
+    conn.commit()

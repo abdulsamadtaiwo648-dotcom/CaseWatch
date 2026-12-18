@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from app import ai, drafting, models, rules
 from app.main import app
 
-client = TestClient(app)
+client = TestClient(app, headers={"X-Device-Key": "test-device-key-0001"})
 RULES = {r["id"]: r for r in rules.load_rules()}
 
 
@@ -55,7 +55,7 @@ def stub_gemini(monkeypatch):
 
 
 def _case_id(code="SAMPLE-DRAFT-1", **overrides):
-    body = {"case_code": code, "custody_status": "custody", "arrest_date": "2026-03-03"}
+    body = {"case_code": code, "custody_status": "custody", "pin": "1234", "arrest_date": "2026-03-03"}
     body.update(overrides)
     return client.post("/cases", json=body).json()["id"]
 
@@ -93,7 +93,7 @@ def test_without_a_rule_id_the_first_passed_deadline_is_drafted_for():
 
 
 def test_choose_rule_returns_first_passed_result():
-    results = rules.evaluate({"custody_status": "custody", "arrest_date": "2026-03-03"}, rules.date(2026, 3, 10))
+    results = rules.evaluate({"custody_status": "custody", "pin": "1234", "arrest_date": "2026-03-03"}, rules.date(2026, 3, 10))
     chosen = drafting.choose_rule(results, None)
     assert chosen.status == rules.PASSED
 

@@ -14,8 +14,38 @@ import type {
   VoiceLanguage,
 } from "./types";
 
+// The device key identifies this browser. It is made here, kept in localStorage, and sent to the
+// backend only in the X-Device-Key header. It is never sent to the AI.
+const DEVICE_KEY_STORAGE = "casewatch-device-key";
+let deviceKeyCache: string | null = null;
+
+function newDeviceKey(): string {
+  const bytes = new Uint8Array(24);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function deviceKey(): string {
+  if (deviceKeyCache) return deviceKeyCache;
+  try {
+    const stored = window.localStorage.getItem(DEVICE_KEY_STORAGE);
+    if (stored && stored.length >= 16) {
+      deviceKeyCache = stored;
+    } else {
+      deviceKeyCache = newDeviceKey();
+      window.localStorage.setItem(DEVICE_KEY_STORAGE, deviceKeyCache);
+    }
+  } catch {
+    // Storage blocked (private window): the key lasts only for this page load.
+    deviceKeyCache = deviceKeyCache ?? newDeviceKey();
+  }
+  return deviceKeyCache;
+}
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const response = await fetch(path, options);
+  const headers = new Headers(options.headers);
+  headers.set("X-Device-Key", deviceKey());
+  const response = await fetch(path, { ...options, headers });
   const body = (await response.json().catch(() => ({}))) as { detail?: string };
   if (!response.ok) {
     throw new Error(body.detail ?? `Request failed (${response.status})`);
@@ -46,6 +76,7 @@ export function transcribeRecording(blob: Blob, names: string[]) {
 
 export interface NewCase {
   case_code?: string; // left out: the server gives the next KW-NNNN code
+  pin: string; // 4 to 6 digits; needed to open the case on another device
   custody_status: "custody" | "bail";
   arrest_date: string | null;
   arrest_time: string | null;
@@ -67,6 +98,10 @@ export interface NewCase {
 export const createCase = (caseBody: NewCase) => postJson<SavedCase>("/cases", caseBody);
 
 export const listCases = () => request<{ cases: SavedCase[] }>("/cases");
+
+// Opens a case saved on another device, with its case code and PIN.
+export const openCase = (caseCode: string, pin: string) =>
+  postJson<SavedCase>("/cases/open", { case_code: caseCode, pin });
 
 export const getClock = (caseId: number, signal?: AbortSignal) =>
   request<Clock>(`/cases/${caseId}/clock`, { signal });

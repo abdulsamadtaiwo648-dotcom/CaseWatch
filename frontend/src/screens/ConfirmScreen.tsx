@@ -50,6 +50,8 @@ const toBool = (answer: Answer): boolean | null => (answer === "yes" ? true : an
 export default function ConfirmScreen({ details, setDetails, notFound, extraction, relation, onSaved, onBack }: Props) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [pin, setPin] = useState("");
+  const pinOk = /^\d{4,6}$/.test(pin);
 
   function set<K extends keyof Details>(key: K, value: Details[K]) {
     setDetails({ ...details, [key]: value });
@@ -57,8 +59,13 @@ export default function ConfirmScreen({ details, setDetails, notFound, extractio
 
   async function save() {
     setError("");
+    if (!pinOk) {
+      setError("Choose a PIN of 4 to 6 digits. You need it to open this case on another phone.");
+      return;
+    }
     setSaving(true);
     const body: NewCase = {
+      pin,
       custody_status: "custody",
       arrest_date: toIso(details.arrest),
       arrest_time: toIso(details.arrestTime),
@@ -164,10 +171,20 @@ export default function ConfirmScreen({ details, setDetails, notFound, extractio
           </div>
         </details>
 
+        <div className="mt-6">
+          <label htmlFor="case-pin" className="mb-1.5 block text-base font-semibold">Case PIN (4 to 6 digits)</label>
+          <p id="case-pin-help" className="mb-2 text-sm text-muted">
+            Choose a PIN. Together with the case code, it opens this case on another phone. Write both down. We cannot show the PIN again.
+          </p>
+          <input id="case-pin" type="password" inputMode="numeric" autoComplete="new-password" maxLength={6}
+            value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
+            aria-describedby="case-pin-help" className={`${field} min-w-0`} />
+        </div>
+
         <div className="mt-6 rounded-xl border border-[#c7e1db] bg-[#f1f7f4] p-4 text-base">
           <strong>Demo only.</strong> Saving keeps sample cases only. Use made-up details, never a real person’s.
         </div>
-        <button type="button" className={`${primary} mt-4`} onClick={save} disabled={saving}>
+        <button type="button" className={`${primary} mt-4`} onClick={save} disabled={saving || !pinOk}>
           This is correct <Icon name="arrow" size={19} />
         </button>
         {error && <p role="alert" className="mt-3 font-semibold text-[#af151b]">{error}</p>}
