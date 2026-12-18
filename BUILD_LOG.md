@@ -266,7 +266,7 @@ The clock
 
 Decision given before the build: store sample cases only (`is_sample` must be true; anything else gets a 422).
 
-**What the agent produced:** `app/main.py`: `POST /cases` (201 on save, 409 on a duplicate `case_code`, 422 for `is_sample: false`, bad dates or an unknown custody status) and `GET /cases/{id}/clock` (404 for an unknown id; `?today=YYYY-MM-DD` optional, defaults to the server date). Each deadline shows status, deadline date, `days_left` and `days_overdue`. `app/rules.py`: `days_overdue()`. `app/models.py`: `get_case_by_id()`. `tests/test_cases_api.py`: 16 new tests on a temporary database.
+**What the agent produced:** `app/main.py`: `POST /cases` (201 on save, 409 on a duplicate `case_code`, 422 for `is_sample: false`, bad dates or an unknown custody status) and `GET /cases/{id}/clock` (404 for an unknown id; `?today=YYYY-MM-DD` optional, defaults to the server date). Each deadline shows status, deadline date, `days_left` and `days_overdue`. `app/rules.py`: `days_overdue()`. `app/models.py`: `get_case_by_id()`. `tests/test_cases_api.py`: 12 new tests on a temporary database.
 
 **How I tested it:** `python -m pytest -q`: first run **119 passed, 1 failed** (a test expected an empty list for a case with no arrest date; the rules engine correctly returns each applicable rule with status `unknown`). Test corrected, re-run: **120 passed in 0.91s**. No live Gemini call was made.
 
