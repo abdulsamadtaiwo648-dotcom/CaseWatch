@@ -1,0 +1,164 @@
+YarnGPT
+Studio
+Yarns
+Pricing
+API
+
+
+A
+Abdulsamad
+YarnGPT API
+One API for African voice — TTS and STT today, dubbing soon. Built for developers.
+
+First time here? Start with the Quickstart
+A guided, 5-minute path from API key to your first synthesized audio.
+→
+Authentication
+Developer routes under /api/v1/* are authenticated with a Bearer API key. Create, list, switch off, and revoke keys on your Account page — key management needs a signed-in browser session and has no API route of its own.
+
+Authorization: Bearer YOUR_API_KEY
+The scheme name isn't case-sensitive (Bearer, bearer both work), but nothing else authenticates — no query parameter, no cookie. There's exactly one exception: GET /api/v1/tts/stream/{ticket} takes no key at all, since the ticket in its path is itself the credential.
+
+A key is shown in full only once, right after creation — copy it then, or revoke it and make a new one. There's no sandbox and no test key: every call, on every key, spends real credits, so try things out with short text and recordings. Switching a key off is reversible; revoking one is permanent. Keys, credits, and rate limits are all scoped to your account, not the individual key — holding several keys just lets you revoke one service's credential without disturbing the rest, not buy extra allowance.
+
+Every problem with a key — missing, malformed, revoked, switched off, or an account that's suspended or closed — answers identically: 401 INVALID_API_KEY. That's deliberate, so a failed request can't be used to probe whether a key or account exists.
+
+Your key: Keep it server-side, in an environment variable or secret store — never in a web page, a mobile app, or a public repo. It speaks for your whole account. Browsers can't call the API directly with a key in any case: a cross-origin request from a page is refused before it reaches the API, so a leaked key pasted into client-side JS still wouldn't work from there — see the streaming example below for the pattern to use instead. Refresh your key from Account if it leaks.
+Text-to-Speech
+Queues an asynchronous job and returns a job_id — poll GET /api/v1/status/{job_id} until it's completed and read audio_url. Requires an Idempotency-Key header; replaying the same key returns the original job instead of billing you twice.
+
+There's no webhook or callback, and no route lists your jobs. Polling is the only way to find out how a job is doing — store every job_id (alongside the Idempotency-Key that made it) the moment you get it back, or it's lost.
+Endpoint
+POST https://api.yarngpt.ai/api/v1/tts
+Request body
+Parameter	Type	Required	Description
+text	string	Yes	Text to convert. Max 15,000 characters.
+voice	string	No	A voice id from GET /api/v1/voices — exact, case-sensitive. The set of ids isn't fixed and changes over time; don't hardcode one. An unknown id is 404 VOICE_NOT_FOUND (also returned by GET /api/v1/voices/{name} for a name that doesn't exist). Omit to use the provider's own default (the catalogue entry with default: true).
+output_format	string	No	mp3 (default) or wav — this job route only supports those two. pcm, opus, and flac are available on tts/prepare's stream instead (see below). Anything else is 422 INVALID_INPUT.
+target_language	string	No	Translate the text into one of 19 codes before synthesising it: am ar de en es fr ha ig lg pcm pt rw sn sw tw wo xh yo zu. Omit for the text as written. A code outside the list is 422 INVALID_LANGUAGE_PAIR with details.reason unsupported_language (and details.supported lists every code we do translate into — read that instead of hardcoding the list above); the same error with reason translation_not_available means this deployment has no translation configured at all. On success the response gains target_language and a warnings array — for example code VOICE_LANGUAGE_UNLISTED when the chosen voice doesn't list that language — show warnings[].message as advice, not an error. Billed on the translated text, which can cost more or less than the original.
+Past a certain length the server can also refuse with 400 TEXT_TOO_LONG even though your text is under the 15,000-character cap — the text is split into segments before it's spoken, and one request may carry at most 60. Plain prose rarely gets close (15,000 characters of ordinary prose made 48 segments), but text packed with prices, numbers, or symbols can run over, since each one is read out in full. Read details.chunk_cap and details.chunks from the error rather than hardcoding a number, and split the text into as few parts as will pass rather than retrying as-is.
+
+202 Accepted comes back with job_id, status: "queued", accepted_at, target_language, and warnings. Sending the same Idempotency-Key and the same body again returns the original job (same job_id and accepted_at) and charges nothing more; the same key with a different body is 409 IDEMPOTENCY_KEY_REUSED, and the same key while the first request is still running is 409 ALREADY_EXISTS — wait and retry with the same key rather than a new one. A key stays tied to its job for as long as the job exists — there is no expiry window to retry within — but a refusal releases the key, so you can fix the request and resend it under the same key. And after a 500/502/503/504, the same key is always safe to retry with the identical body — never with a changed one, which is the one case the server can't tell apart from a new request.
+
+Three 402s mean different things: QUOTA_EXCEEDED (details.credits_remaining/credits_required) is a balance problem — top up. SUBSCRIPTION_INACTIVE (details.subscription_status) means the subscription itself isn't in good standing — buying credits won't fix it; settle it on the Account page instead. SPENDING_LIMIT_REACHED only fires for a key made under an organisation workspace, when a tenant admin's own cap on that key or its member (details.limit_subject: member or key) is used up — neither a top-up nor the Account page changes it; only a tenant admin raising the limit does.
+
+Poll for the result
+GET https://api.yarngpt.ai/api/v1/status/{job_id}
+percentage behaves differently here than on a transcription job: it climbs — 0 while queued, 10 once synthesis starts, rising as each part finishes, 100 when done — so it's safe to drive an actual progress bar off it, unlike ASR's all-or-nothing version. audio_url is a freshly signed link on every poll (about an hour to live); error_code is always null on this route (it's only ever set on a transcription job) — show user_message instead when status is failed. An unknown job_id, a malformed one, and another account's job all answer the same deliberate way: 404 JOB_NOT_FOUND.
+
+Mint a streaming ticket instead
+POST /api/v1/tts/prepare takes the same body as above but supports all five output formats, doesn't read an Idempotency-Key at all, and doesn't check your balance (unless target_language is set, which is billed immediately) — a ticket can be minted with a zero balance, and the refusal only shows up when the stream is fetched. The response is {ticket, stream_url, expires_in, target_language, warnings}; stream_url is a path only — prepend the base URL yourself.
+
+GET /api/v1/tts/stream/{ticket} sends no key — the ticket in the path is the credential. While the audio is being made it answers 200 with the bytes streaming live; once it's already been made and stored, the same URL instead answers 303 See Other with an empty body and a signed link in Location — follow redirects (curl -L) or you'll save an empty file. Repeated fetches of one ticket are billed once in total, however many times you fetch it; if the stored audio is incomplete, the redirect also carries X-Yarn-Partial: 1. If the account behind the ticket closes or is suspended after minting, the fetch is 410, not 404. A browser's <audio> element shows none of this — a refusal just looks like a failed load — so check the balance server-side before handing a ticket to a page.
+
+Conversation (real-time single-turn)
+For voice agents and live chat replies. Returns raw audio directly in the response — no job_id, no polling. Text is capped shorter than the job routes — 1–5,000 characters instead of 15,000, still at most 60 segments.
+
+Idempotency-Key is optional here, but worth sending, since the request streams audio back in the same call — a dropped connection otherwise leaves you unsure whether you were charged. With a key: the first call is charged, and the same key with the same body can re-stream the same audio again free for a short window afterwards — past that window, or too many replays within it, the same key is refused (429 RATE_LIMITED or 409 IDEMPOTENCY_KEY_REUSED) and you start again with a new key. A changed body under the same key is always 409 IDEMPOTENCY_KEY_REUSED. Without a key, a retry is a second charge.
+
+Endpoint
+POST https://api.yarngpt.ai/api/v1/streaming/conversation
+Body: text, voice, output_format — pcm, wav, or mp3. Pick pcm (raw signed 16-bit little-endian → audio/l16) to pipe straight into a telephony/audio pipeline with no decode step. Also accepts an optional target_language (see the Text-to-Speech section above for the 19 codes) — since the body here is audio, not JSON, any warning comes back as a response header instead: X-Synthesis-Warning, comma-separated for more than one, exposed for cross-origin JavaScript to read.
+
+curl -N -X POST "https://api.yarngpt.ai/api/v1/streaming/conversation" \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Idempotency-Key: a-fresh-key-per-turn" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "text": "Hi there, how can I help?",
+    "voice": "umar",
+    "output_format": "pcm"
+  }' \
+  --output reply.pcm
+-N disables buffering so you receive audio as it streams. Besides its daily cap (see Rate limits below), this route also caps how many streams your account can have open at once — going over is 429 RATE_LIMITED with no Retry-After; a slot frees when its response ends, including on hang-up, or automatically after a timeout if a slot is lost to a crash.
+
+Everything that can refuse the request is checked before the first byte is sent — a 200 means audio is genuinely on its way, not a placeholder that might still fail. Alongside the audio itself, the response carries Content-Disposition: inline; filename=agent_response.<format> and Cache-Control: no-cache.
+
+The sample rate isn't fixed. Read it out of the response header — Content-Type: audio/l16; rate=<N>; channels=1 for pcm — and hand that number to your decoder instead of assuming a constant. A client that hardcodes one plays back at the wrong speed and pitch with no error anywhere. wav/mp3 carry their rate in the container, so they decode fine either way. This route can also refuse with 400 TEXT_TOO_LONG (see the Text-to-Speech section above for what that means and how to handle it).
+Speech-to-Text
+The same asynchronous job pattern as Text-to-Speech, in reverse: upload an audio file, get a job_id back immediately along with a price quote, then poll until the transcript is ready. Requires an Idempotency-Key header, same as POST /api/v1/tts. There's no field to choose or hint the spoken language — GET /api/v1/asr/languages returns the languages transcription covers (an opaque model_id plus a languages array, read it rather than hardcoding it — a 503 PROVIDER_TIMEOUT here is common while the provider is idle and just worth a quick retry, not a real outage), not a control. Audio in an unlisted language still gets transcribed — badly — and is still charged; there's no confidence score or language-detection warning to catch it.
+
+Upload
+POST https://api.yarngpt.ai/api/v1/asr
+Unlike every other route on this page, the body is multipart/form-data, not JSON — one part, file.
+
+Parameter	Type	Required	Description
+file	file	Yes	Checked by the file's actual contents, not its name or Content-Type — renaming a .txt to .mp3 won't get past it. MP3, WAV, M4A, MP4, OGG, FLAC, and WebM containers are accepted — audio-only WebM (what browser recording produces) works, but a file carrying a video track is refused, this route takes audio. Up to 64 MiB and 600 seconds; a file over the gateway's own body limit never reaches the API at all and is rejected earlier, at the edge, with the same 413 PAYLOAD_TOO_LARGE code but service: "nginx-ingress".
+target_language	string	No	Translate the transcript after transcribing it — same 19 codes as POST /api/v1/tts's target_language, sent as a form field here instead of JSON. No extra charge either way. A failed translation doesn't fail the job — the poll response holds the original transcript plus a translation_status of failed and a translation_user_message explaining why.
+Idempotency-Key (header)	string	Yes	1 to 64 characters, no colon, generated fresh per upload, not per session. Replaying the same key and file returns the original job, not a new transcription — the key stays tied to that job for as long as it exists, not just for a few hours. Keep the same key only for retrying a dropped connection; a changed file under a used key is always 409 IDEMPOTENCY_KEY_REUSED.
+curl -X POST "https://api.yarngpt.ai/api/v1/asr" \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Idempotency-Key: a-fresh-key-per-upload" \
+  -F "file=@meeting.mp3"
+# → 202 {"job_id":"...","status":"queued","accepted_at":"...",
+#         "audio_seconds":12.042,"billable_blocks":1,"credits_reserved":1,"target_language":null}
+The three numbers in the response are a quote, read from the file's container header, not a bill — what you're actually charged settles once transcription finishes. Audio is billed in whole blocks, so a short clip can cost the same as a longer one within the same block; read billable_blocks rather than assuming a block size, and treat any price you show before upload as an estimate.
+
+Poll for the result
+GET https://api.yarngpt.ai/api/v1/asr/{job_id}
+status is queued or processing while it works, completed or failed when it's done — branch on those two, not on whether transcript is non-null, since a completed job can legitimately have an empty transcript when the audio is silence. percentage isn't a progress bar: it's 0 while running and 100 when done, with nothing reported in between — drive your UI off status and show an indeterminate spinner. Poll on an interval, not in a loop — start around one second and back off toward five; a tight retry loop with no delay hits the gateway's own burst limit rather than anything application-level.
+
+credits_charged is null until the job settles, and it's a separate figure from billable_blocks — they diverge whenever your plan's rate multiplier isn't 1.0. Show credits_reserved from the upload response as a hold, then replace it with credits_charged once it arrives. A failed job costs nothing — its reservation is refunded, not spent.
+
+When status is failed, show error_message directly — it's written to be read — and offer a retry only when audio_available is true: some failure paths delete the uploaded audio as part of cleanup, leaving nothing to retry from. error_code is filled in only here (never on a TTS job) and is one of PROVIDER_ERROR, PROVIDER_TIMEOUT, PROVIDER_REJECTED, INVALID_INPUT, INTERNAL_ERROR, ALREADY_DELETED, or SERVICE_UNAVAILABLE.
+
+If you sent target_language, the poll response also carries target_language, translation_status (null until a target was asked for and the job itself succeeded, pending while translating, then completed or failed), translated_transcript (set only once completed — an empty string is a valid translation), and translated_chars. A job with a target can stay in processing a little longer, since translation runs after transcription — keep polling.
+
+Fetch the uploaded audio
+GET https://api.yarngpt.ai/api/v1/asr/{job_id}/audio
+Returns {url, expires_at, audio_expires_at} — a JSON body, never a redirect. Two different clocks: expires_at is when the signed url itself stops working (about an hour); audio_expires_at is when the underlying file may be deleted (12 months after upload). A link can go stale long before the audio is gone — fetch a fresh one each time rather than storing it, and only when the user actually asks to play or download, never on page load. A link minted just before the file is deleted can outlive it, so handle a failed download by polling the job again, not by re-fetching the same link. The transcript is kept even after the audio expires; a request after that point returns 410, not 404.
+
+Pricing
+Audio is priced separately from text, in whole billable blocks rather than a flat per-second rate. There's no route that reports the current rate or your balance; both are shown on the Account page — read them there rather than hardcoding a number, since pricing can change. The numbers on the upload's 202 (audio_seconds, billable_blocks, credits_reserved) are a quote from the container header, not the bill — the charge is settled from the audio actually decoded and appears as credits_charged once the job is done.
+
+Unknown, malformed, and someone-else's job ids all answer the same way. 404 JOB_NOT_FOUND on the status and audio-link routes, deliberately, so a caller can't use the response to probe whether a job id exists. Once the uploaded recording is deleted (12 months after upload), its audio link answers 410 ALREADY_DELETED instead — the transcript itself is kept and stays readable.
+Live transcription (streaming)
+One route, the opposite trade-off from the upload flow above: open a WebSocket, send audio as it's captured, and get text back segment by segment instead of waiting for a job to finish. Use it for a live caption or a voice-driven feature — for turning an existing recording into text, the upload route is both simpler and faster, since a stream has to be fed at the speed the audio plays.
+
+WS https://api.yarngpt.ai/api/v1/asr/stream
+Before you start
+Call this from a server, not from a web page. Your key travels in the Authorization header of the WebSocket handshake, and a browser cannot set a header on a WebSocket it opens — there's no way to use this route from client-side JavaScript at all. A key placed in a page is also readable by anyone who opens it.
+
+What	Where it comes from
+Base URL	Given with your account. Replace https:// with wss:// for the socket.
+API key	Same sk_live_... key as every other route on this page.
+Credits	Every stream is paid for from your balance, shown on the Account page.
+Quick start
+Both stream a file and print each segment as it's transcribed. The audio must already be raw 16-bit PCM, mono, 8,000–48,000 Hz — ffmpeg -i speech.mp3 -f s16le -ac 1 -ar 16000 speech.pcm gets there from almost anything.
+
+Python
+Node.js
+# pip install websockets   (version 14 or later)
+import asyncio, json, os, sys, wave, websockets
+
+BASE_URL = os.environ["YARNGPT_BASE_URL"]
+API_KEY = os.environ["YARNGPT_API_KEY"]
+STREAM_URL = BASE_URL.replace("https://", "wss://") + "/api/v1/asr/stream"
+CHUNK_SECONDS = 0.25
+
+async def send_audio(ws, wav):
+    frames_per_chunk = int(wav.getframerate() * CHUNK_SECONDS)
+    while chunk := wav.readframes(frames_per_chunk):
+        await ws.send(chunk)  # bytes: sent as a binary message
+        await asyncio.sleep(CHUNK_SECONDS)  # send at the speed the audio plays
+    await ws.send(json.dumps({"type": "finalize"}))
+
+async def main(path):
+    wav = wave.open(path, "rb")
+    ws = await websockets.connect(
+        STREAM_URL,
+        additional_headers={"Authorization": f"Bearer {API_KEY}"},
+    )
+    async with ws:
+        await ws.send(json.dumps({
+            "type": "start",
+            "audio": {"encoding": "pcm_s16le", "sample_rate": wav.getframerate(), "channels": 1},
+        }))
+        sender = None
+        async for raw in ws:
+            msg = json.loads(raw)
+            if msg["type"] == "started":
+                sender = asyncio.create_task(send_audio(ws, wav))
+            elif msg["type"] == "final":
+                print(f"[{msg['start_seconds']:.1f}-{msg['end_seconds']:.1f}s]", msg["text"])
+            elif msg["type"] == "done":
