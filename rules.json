@@ -33,6 +33,61 @@
       "anchor": "remand_order_date",
       "deadline": {"days": 14},
       "completed_by": "remand_review_date"
+    },
+    {
+      "id": "acja_s296_2_extension",
+      "title": "Extended remand (14 days, on written application): case back in court within 14 days",
+      "source": "Administration of Criminal Justice Act 2015, s.296(2) (federal courts and FCT)",
+      "verified": false,
+      "note": "UNVERIFIED. Starts when the first remand order ends. Applies only while the suspect is still on remand. Wording matches the OCR text in /laws, but the OCR is not checked against the PDF.",
+      "applies_when": {"still_on_remand": true},
+      "anchor": {"rule": "acja_s296_remand_14_days"},
+      "deadline": {"days": 14},
+      "completed_by": "second_review_date"
+    },
+    {
+      "id": "acja_s296_4_show_cause_after_first_order",
+      "title": "Hearing notice and show-cause hearing within 14 days of the first remand order ending (no extension, no trial)",
+      "source": "Administration of Criminal Justice Act 2015, s.296(4) (federal courts and FCT)",
+      "verified": false,
+      "note": "UNVERIFIED. Used when the remand was not extended. The 14-day period runs from the end of the first order. The hearing notice goes to the custodial authority (police, AG or other authority).",
+      "applies_when": {"still_on_remand": true, "remand_extended": false, "arraignment_date": null},
+      "anchor": {"rule": "acja_s296_remand_14_days"},
+      "deadline": {"days": 14},
+      "completed_by": "show_cause_hearing_date"
+    },
+    {
+      "id": "acja_s296_4_show_cause_after_extension",
+      "title": "Hearing notice and show-cause hearing within 14 days of the extended remand ending (no trial)",
+      "source": "Administration of Criminal Justice Act 2015, s.296(4) (federal courts and FCT)",
+      "verified": false,
+      "note": "UNVERIFIED. Used when the remand was extended under s.296(2). The 14-day period runs from the end of the extended order.",
+      "applies_when": {"still_on_remand": true, "remand_extended": true, "arraignment_date": null},
+      "anchor": {"rule": "acja_s296_2_extension"},
+      "deadline": {"days": 14},
+      "completed_by": "show_cause_hearing_date"
+    },
+    {
+      "id": "acja_s296_5_final_extension",
+      "title": "Final extension (up to 14 days) for arraignment after the show-cause hearing",
+      "source": "Administration of Criminal Justice Act 2015, s.296(5) (federal courts and FCT)",
+      "verified": false,
+      "note": "UNVERIFIED. Runs from the show-cause hearing date, not from the hearing-notice deadline. Only applies if the court has extended the remand; the court's decision on the extension must be recorded in the facts.",
+      "applies_when": {"still_on_remand": true},
+      "anchor": "show_cause_hearing_date",
+      "deadline": {"days": 14},
+      "completed_by": "arraignment_date"
+    },
+    {
+      "id": "acja_s296_6_release",
+      "title": "Release if no good cause is shown, or still on remand after the final extension",
+      "source": "Administration of Criminal Justice Act 2015, s.296(6) (federal courts and FCT)",
+      "verified": false,
+      "note": "UNVERIFIED. The deadline is the end of the final extension, and release is due immediately after it. The 0-day offset is the code's way of saying 'at that date'. Applies only if the suspect has not been arraigned.",
+      "applies_when": {"still_on_remand": true, "arraignment_date": null},
+      "anchor": {"rule": "acja_s296_5_final_extension"},
+      "deadline": {"days": 0},
+      "completed_by": "release_date"
     }
   ]
 }

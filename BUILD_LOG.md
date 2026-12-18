@@ -134,6 +134,28 @@ Read the uploaded ACJA 2015 files: the full OCR text and the key-sections summar
 
 ---
 
+### Task 5: Remaining ACJA s.296 steps as rules
+
+**Time:** Fri 12:24 UTC
+
+**Prompt I gave the agent:**
+
+```
+add the remaining s.296 steps as rules
+```
+
+**What the agent produced:** `app/rules.py`: an anchor can now be `{"rule": id}`, meaning the deadline of an earlier rule, so steps chain; `evaluate()` resolves them in file order. `rules.json`: four new unverified rules: s.296(2) extension (14 days after the first order ends), s.296(4) show-cause hearing (two branches, depending on whether the remand was extended), s.296(5) final extension (14 days from the show-cause hearing), s.296(6) release (at the end of the final extension). Each rule applies only while `still_on_remand` is true. `tests/test_rules.py`: 9 new chain tests with fixed dates.
+
+**How I tested it:** `.venv/bin/python -m pytest -v`: first run 40 passed, 1 failed, which was a wrong assertion in my new test (the custody rule runs for a custody case with no arrest date, which gives `unknown`). Fixed the assertion; re-run: **41 passed in 0.10s**. `rules.json` parses.
+
+**Result:** worked
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -175,3 +197,4 @@ One line per task, added as work happens.
 | Fri 12:02 UTC | Task 2: rules engine for legal deadlines (24 tests passing) | worked |
 | Fri 12:12 UTC | Task 3: SQLite Case model and sample seed (32 tests passing) | worked |
 | Fri 12:19 UTC | Task 4: ACJA 2015 text added to /laws; s.296 rule checked (still unverified) | worked |
+| Fri 12:24 UTC | Task 5: remaining s.296 steps added as chained rules (41 tests passing) | worked |

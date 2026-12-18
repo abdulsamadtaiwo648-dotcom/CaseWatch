@@ -195,7 +195,16 @@ def test_rule_missing_a_required_key_is_rejected(tmp_path):
 def test_real_rules_file_loads_and_every_rule_is_unverified():
     rules = load_rules(RULES_PATH)
     ids = {r["id"] for r in rules}
-    assert ids == {"const_s35_custody_court", "const_s35_bail_court", "acja_s296_remand_14_days"}
+    assert ids == {
+        "const_s35_custody_court",
+        "const_s35_bail_court",
+        "acja_s296_remand_14_days",
+        "acja_s296_2_extension",
+        "acja_s296_4_show_cause_after_first_order",
+        "acja_s296_4_show_cause_after_extension",
+        "acja_s296_5_final_extension",
+        "acja_s296_6_release",
+    }
     assert all(r["verified"] is False for r in rules)
 
 
@@ -204,3 +213,95 @@ def test_unverified_flag_is_reported_in_results():
     [r] = evaluate(facts, today=date(2026, 2, 1))
     assert r.verified is False
     assert r.source.startswith("Constitution")
+
+
+# --- the remaining s.296 steps (chained) -----------------------------------
+# Remand order 2026-03-01: first order ends 2026-03-15 (14 days).
+# Extension (s.296(2)) ends 2026-03-29 (14 days after the first order ends).
+# Show-cause after extension (s.296(4)): 14 days after 2026-03-29 = 2026-04-12.
+# Show-cause after first order (s.296(4)): 14 days after 2026-03-15 = 2026-03-29.
+
+CHAIN_BASE = {"remand_order_date": "2026-03-01", "custody_status": "custody"}
+
+
+def test_chain_not_extended_uses_first_order_end_for_show_cause():
+    facts = {**CHAIN_BASE, "still_on_remand": True, "remand_extended": False}
+    results = by_rule(evaluate(facts, today=date(2026, 3, 20)))
+    assert results["acja_s296_remand_14_days"].deadline_date == date(2026, 3, 15)
+    assert results["acja_s296_remand_14_days"].status == PASSED
+    assert results["acja_s296_2_extension"].deadline_date == date(2026, 3, 29)
+    assert results["acja_s296_4_show_cause_after_first_order"].deadline_date == date(2026, 3, 29)
+    assert "acja_s296_4_show_cause_after_extension" not in results
+
+
+def test_chain_extended_met_and_show_cause_runs_from_extension_end():
+    facts = {**CHAIN_BASE, "still_on_remand": True, "remand_extended": True,
+             "second_review_date": "2026-03-25"}
+    results = by_rule(evaluate(facts, today=date(2026, 3, 30)))
+    assert results["acja_s296_2_extension"].status == MET
+    show_cause = results["acja_s296_4_show_cause_after_extension"]
+    assert show_cause.deadline_date == date(2026, 4, 12)
+    assert show_cause.status == UPCOMING
+    assert show_cause.days_left == 13
+    assert "acja_s296_4_show_cause_after_first_order" not in results
+
+
+def test_extension_not_back_in_court_in_time_is_met_late():
+    facts = {**CHAIN_BASE, "still_on_remand": True, "remand_extended": True,
+             "second_review_date": "2026-03-30"}
+    results = by_rule(evaluate(facts, today=date(2026, 4, 1)))
+    assert results["acja_s296_2_extension"].status == MET_LATE
+
+
+def test_final_extension_runs_from_show_cause_hearing_date():
+    facts = {**CHAIN_BASE, "still_on_remand": True, "remand_extended": True,
+             "second_review_date": "2026-03-25", "show_cause_hearing_date": "2026-04-01"}
+    results = by_rule(evaluate(facts, today=date(2026, 4, 10)))
+    final = results["acja_s296_5_final_extension"]
+    assert final.deadline_date == date(2026, 4, 15)
+    assert final.status == DUE_SOON
+    assert final.days_left == 5
+
+
+def test_final_extension_unknown_until_show_cause_hearing_is_recorded():
+    facts = {**CHAIN_BASE, "still_on_remand": True, "remand_extended": True,
+             "second_review_date": "2026-03-25"}
+    results = by_rule(evaluate(facts, today=date(2026, 4, 10)))
+    assert results["acja_s296_5_final_extension"].status == UNKNOWN
+
+
+def test_release_deadline_is_end_of_final_extension_and_passes_without_release():
+    facts = {**CHAIN_BASE, "still_on_remand": True, "remand_extended": True,
+             "second_review_date": "2026-03-25", "show_cause_hearing_date": "2026-04-01"}
+    results = by_rule(evaluate(facts, today=date(2026, 4, 16)))
+    release = results["acja_s296_6_release"]
+    assert release.deadline_date == date(2026, 4, 15)
+    assert release.status == PASSED
+
+
+def test_release_recorded_on_time_is_met():
+    facts = {**CHAIN_BASE, "still_on_remand": True, "remand_extended": True,
+             "second_review_date": "2026-03-25", "show_cause_hearing_date": "2026-04-01",
+             "release_date": "2026-04-15"}
+    results = by_rule(evaluate(facts, today=date(2026, 4, 20)))
+    assert results["acja_s296_6_release"].status == MET
+
+
+def test_arraignment_ends_the_show_cause_and_release_steps():
+    facts = {**CHAIN_BASE, "still_on_remand": True, "remand_extended": True,
+             "second_review_date": "2026-03-25", "show_cause_hearing_date": "2026-04-01",
+             "arraignment_date": "2026-04-10"}
+    results = by_rule(evaluate(facts, today=date(2026, 4, 20)))
+    assert results["acja_s296_5_final_extension"].status == MET
+    assert "acja_s296_6_release" not in results
+    assert "acja_s296_4_show_cause_after_extension" not in results
+
+
+def test_no_chain_rules_when_no_longer_on_remand():
+    facts = {**CHAIN_BASE, "still_on_remand": False}
+    ids = set(by_rule(evaluate(facts, today=date(2026, 3, 20))))
+    chain = {"acja_s296_2_extension", "acja_s296_4_show_cause_after_first_order",
+             "acja_s296_4_show_cause_after_extension", "acja_s296_5_final_extension",
+             "acja_s296_6_release"}
+    assert "acja_s296_remand_14_days" in ids  # the first-order rule still applies
+    assert ids & chain == set()

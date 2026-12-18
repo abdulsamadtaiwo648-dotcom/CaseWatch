@@ -98,7 +98,16 @@ def _applies(rule: dict, facts: dict) -> bool:
     return True
 
 
-def _evaluate_rule(rule: dict, facts: dict, today: date) -> DeadlineResult:
+def _anchor_date(rule: dict, facts: dict, resolved: dict[str, date]) -> Optional[date]:
+    """The anchor is either a fact name (e.g. "arrest_date") or {"rule": id}, meaning
+    the deadline of an earlier rule. A chained step is unknown until its earlier step has a date."""
+    anchor = rule["anchor"]
+    if isinstance(anchor, dict):
+        return resolved.get(anchor["rule"])
+    return _parse_date(facts.get(anchor))
+
+
+def _evaluate_rule(rule: dict, facts: dict, today: date, resolved: dict[str, date]) -> DeadlineResult:
     base = dict(
         rule_id=rule["id"],
         title=rule["title"],
@@ -106,7 +115,7 @@ def _evaluate_rule(rule: dict, facts: dict, today: date) -> DeadlineResult:
         verified=bool(rule["verified"]),
     )
 
-    anchor = _parse_date(facts.get(rule["anchor"]))
+    anchor = _anchor_date(rule, facts, resolved)
     if anchor is None:
         return DeadlineResult(**base, deadline_date=None, status=UNKNOWN,
                               completed_on=None, days_left=None)
@@ -116,7 +125,7 @@ def _evaluate_rule(rule: dict, facts: dict, today: date) -> DeadlineResult:
 
     if completed is not None:
         if completed < anchor:
-            raise ValueError(f"{rule['completed_by']} is before {rule['anchor']} for rule {rule['id']}")
+            raise ValueError(f"{rule['completed_by']} is before the anchor for rule {rule['id']}")
         status = MET if completed <= due else MET_LATE
         return DeadlineResult(**base, deadline_date=due, status=status,
                               completed_on=completed, days_left=None)
@@ -141,4 +150,13 @@ def evaluate(facts: dict, today: date, rules: Optional[list[dict]] = None) -> li
     """
     if rules is None:
         rules = load_rules()
-    return [_evaluate_rule(rule, facts, today) for rule in rules if _applies(rule, facts)]
+    results: list[DeadlineResult] = []
+    resolved: dict[str, date] = {}  # deadline of each applicable rule, for chained anchors
+    for rule in rules:  # in file order, so an anchored rule must come after the rule it uses
+        if not _applies(rule, facts):
+            continue
+        result = _evaluate_rule(rule, facts, today, resolved)
+        if result.deadline_date is not None:
+            resolved[rule["id"]] = result.deadline_date
+        results.append(result)
+    return results
