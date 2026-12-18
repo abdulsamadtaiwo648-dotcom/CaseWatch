@@ -19,6 +19,7 @@ export type Answer = "yes" | "no" | "unknown";
 
 export interface Details {
   arrest: string;
+  arrestTime: string;
   place: string;
   charge: string;
   remand: string;
@@ -35,7 +36,7 @@ export interface Details {
 }
 
 export const EMPTY_DETAILS: Details = {
-  arrest: "", place: "", charge: "", remand: "", court: "",
+  arrest: "", arrestTime: "", place: "", charge: "", remand: "", court: "",
   capital: "unknown", stillOnRemand: "unknown", remandExtended: "unknown",
   arrestRecorded: "", policeBailOrCourt: "", secondReview: "", showCause: "", arraignment: "", release: "",
 };

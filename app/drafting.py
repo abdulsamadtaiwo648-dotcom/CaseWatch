@@ -42,6 +42,7 @@ OFFICE_INFO = {
 }
 
 PLACEHOLDER_PATTERN = re.compile(r"\[([^\[\]]+)\]")
+INVENTED_CODE = re.compile(r"\[PERSON-\d+\]")
 PERSON_CODE_PATTERN = re.compile(r"^PERSON-\d+$")
 SAMPLE_LABEL = (
     "SAMPLE RESPONSE: no GEMINI_API_KEY is set, so no office was chosen and no letter was written. "
@@ -141,7 +142,8 @@ def _ask_gemini(rule: dict, result: Any, today: date) -> tuple[str, str]:
     office = raw.get("office")
     if office not in OFFICE_INFO:
         raise DraftError(f"model chose an office that is not on the list: {office!r}")
-    draft = raw["draft"].strip()
+    # No person codes are sent with the draft request, so a [PERSON-n] in the reply was invented.
+    draft = INVENTED_CODE.sub("[name of person held]", raw["draft"].strip())
     number = explain.section_number(rule)
     if number and not re.search(rf"\b{re.escape(number)}\b", draft):
         raise DraftError(f"model reply did not name section {number}")

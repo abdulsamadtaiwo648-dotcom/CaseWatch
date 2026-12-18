@@ -62,6 +62,7 @@ export default function ConfirmScreen({ details, setDetails, notFound, extractio
       case_code: `SAMPLE-${Date.now()}`,
       custody_status: "custody",
       arrest_date: toIso(details.arrest),
+      arrest_time: toIso(details.arrestTime),
       court_appearance_date: toIso(details.court),
       remand_order_date: toIso(details.remand),
       arrest_recorded_date: toIso(details.arrestRecorded),
@@ -97,6 +98,27 @@ export default function ConfirmScreen({ details, setDetails, notFound, extractio
 
         <div className="mt-5 space-y-4">
           {MAIN_FIELDS.map(({ key, name, type }) => {
+            if (key === "arrest") {
+              // The arrest date and, if the family knows it, the time of arrest.
+              const missingDate = notFound.includes(key);
+              return (
+                <div key={key} className={missingDate ? "rounded-xl border border-[#ead097] bg-[#fff6e2] p-3" : ""}>
+                  <label htmlFor={key} className="mb-1.5 block text-base font-semibold">{name}</label>
+                  {FIELD_HELP[key] && <p id={`${key}-help`} className="mb-2 text-sm text-muted">{FIELD_HELP[key]}</p>}
+                  <input id={key} type="date" value={details.arrest} onChange={(e) => set("arrest", e.target.value)}
+                    className={`${field} min-w-0 ${missingDate ? "border-[#c99b46]" : ""}`}
+                    aria-describedby={missingDate ? `${key}-missing` : `${key}-help`} />
+                  {missingDate && (
+                    <p id={`${key}-missing`} className="mt-2 flex gap-2 text-base text-[#805000]">
+                      <Icon name="info" size={19} />We couldn’t find this. Add it if you know.
+                    </p>
+                  )}
+                  <label htmlFor="arrestTime" className="mt-3 mb-1.5 block text-base font-semibold">Time of arrest (if you know it)</label>
+                  <input id="arrestTime" type="time" value={details.arrestTime} onChange={(e) => set("arrestTime", e.target.value)}
+                    className={`${field} min-w-0`} />
+                </div>
+              );
+            }
             const missing = notFound.includes(key) || (key === "remand" && !details.remand);
             return (
               <div key={key} className={missing ? "rounded-xl border border-[#ead097] bg-[#fff6e2] p-3" : ""}>

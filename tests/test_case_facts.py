@@ -82,3 +82,15 @@ def test_a_database_from_before_the_new_columns_is_migrated(temp_db):
     assert {"capital_offence", "still_on_remand", "release_date", "helper_relation"} <= columns
     assert models.get_case(conn, "SAMPLE-OLD-2").capital_offence is None
     conn.close()
+
+
+def test_arrest_time_is_stored_and_does_not_change_the_deadlines():
+    with_time = _case("SAMPLE-TIME-1", arrest_time="14:30").json()
+    without = _case("SAMPLE-TIME-2").json()
+    assert with_time["arrest_time"] == "14:30"
+    assert without["arrest_time"] is None
+    assert _rule_ids(with_time["id"]) == _rule_ids(without["id"])
+
+
+def test_a_bad_arrest_time_is_refused():
+    assert _case("SAMPLE-TIME-3", arrest_time="25:99").status_code == 422

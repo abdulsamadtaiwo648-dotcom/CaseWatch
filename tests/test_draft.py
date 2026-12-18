@@ -230,3 +230,11 @@ def test_ai_outage_is_a_readable_502_not_a_server_error(monkeypatch):
     response = _draft(_case_id(code="SAMPLE-DRAFT-BUSY"))
     assert response.status_code == 502
     assert "busy" in response.json()["detail"]
+
+
+def test_an_invented_person_code_becomes_a_plain_placeholder(stub_gemini):
+    stub_gemini(_reply("legal_aid", "I write about [PERSON-1], section 15 applies. [your name]"))
+    data = _draft(_case_id(code="SAMPLE-DRAFT-CODE")).json()
+    assert "[PERSON-1]" not in data["draft"]
+    assert "[name of person held]" in data["draft"]
+    assert "name of person held" in data["placeholders"]

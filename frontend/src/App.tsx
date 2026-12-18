@@ -55,6 +55,7 @@ export default function App() {
   const [relation, setRelation] = useState<Relation | "">("");
   const [story, setStory] = useState("");
   const [attachment, setAttachment] = useState("");
+  const [names, setNames] = useState("");
   const [details, setDetails] = useState<Details>(EMPTY_DETAILS);
   const [notFound, setNotFound] = useState<(keyof Details)[]>([]);
   const [extraction, setExtraction] = useState<Extraction | null>(null);
@@ -120,6 +121,7 @@ export default function App() {
   function startNew() {
     setStory("");
     setAttachment("");
+    setNames("");
     setRelation("");
     setDetails(EMPTY_DETAILS);
     setExtraction(null);
@@ -186,6 +188,8 @@ export default function App() {
                 setStory={setStory}
                 attachment={attachment}
                 setAttachment={setAttachment}
+                names={names}
+                setNames={setNames}
                 voiceEnabled={voiceEnabled}
                 onExtracted={acceptExtraction}
                 notice={notice}
