@@ -119,7 +119,7 @@ Add the SQLite Case model and seed 3 made-up sample cases from data/sample_cases
 **Prompt I gave the agent:**
 
 ```
-Read the uploaded ACJA 2015 files: the full OCR text and the key-sections summary.
+@"/root/.claude/uploads/d9416b78-8a18-54c4-b6be-398af0c5723e/ddd1aae5-acja-2015-full-ocr.txt" @"/root/.claude/uploads/d9416b78-8a18-54c4-b6be-398af0c5723e/da423724-acja-2015-key-sections.md"
 ```
 
 **What the agent produced:** `laws/acja-2015-ocr.txt` (full OCR text of the ACJA 2015). `laws/SOURCES.md` updated: ACJA marked as added as OCR text, scope noted as federal courts and FCT only. `rules.json`: the s.296 rule's source now says s.296(1) and federal scope; its note says the Kwara ACJL equivalent still needs checking. The rule stays `verified: false`. The key-sections summary was **not** saved to the repo: its commentary names a person ("Dele's case"), and CLAUDE.md forbids real names in the repo.
@@ -187,6 +187,10 @@ The judges want to see that I checked the agent's work. Record each real mistake
 | 2 | The ACJA s.296 rule had empty `applies_when`, so it ran for every case. Any case with no remand order got an extra `unknown` result. 12 tests failed. | Pytest output on the first run | Added a `"*"` condition meaning "fact must be present", set the ACJA rule to require `remand_order_date`, and re-ran: 24 passed. |
 | 5 | The s.296(5) rule's note said it applies only after an extension, but its `applies_when` only checks `still_on_remand`. The law applies it after any show-cause hearing. | Re-reading the rule against the key-sections summary in task 6 | Note rewritten to match the rule and the law. |
 | 6 | Adding the s.15(2) rule gave a second result for every case with an arrest date, so 13 tests that unpacked a single result failed. I also miscounted the expected ACJA rules (9, not 8). | Pytest output on the first run; count assertion failure | Custody tests now select the custody rule by ID; count corrected to 8. Re-run: 46 passed. |
+| 4 | The Task 4 prompt in this log was a paraphrase ("Read the uploaded ACJA 2015 files…"), not the message copied exactly as CLAUDE.md requires. | Re-checking the log entries against CLAUDE.md after Task 6 | Prompt field replaced with the exact @-mentions the user sent. |
+| 5 | The new test `test_no_chain_rules_when_no_longer_on_remand` expected only the first-order rule. The custody rule also ran (custody case, no arrest date, so `unknown`). First run: 1 failed. | Pytest output on the first run | Test now checks that no chained s.296 rule ID appears. Re-run: 41 passed. |
+| 6 | A regex used to add the `_custody()` helper also rewrote three remand tests (lines 143, 152, 158) that should not change. | Grep of the changed lines before running the suite | Those three lines reverted to `evaluate(...)`. Re-run: 46 passed. |
+
 | | | | |
 
 ## Testing summary
