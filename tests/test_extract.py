@@ -2,6 +2,7 @@
 Every name and story here is made up."""
 
 import json
+from datetime import date
 from types import SimpleNamespace
 
 import pytest
@@ -77,7 +78,7 @@ def test_four_sample_stories_and_two_are_pidgin():
 def test_sample_stories_contain_no_names_outside_their_own_names_list():
     # Each story must name its people, so the privacy layer can redact them.
     for sample in SAMPLES:
-        assert sample["names"], sample["id"]
+        # A story may have no names at all (the design's story only says "my brother").
         for name in sample["names"]:
             assert name in sample["story"] or name.split()[0] in sample["story"], sample["id"]
 
@@ -141,7 +142,8 @@ def test_no_name_from_a_sample_story_reaches_gemini(with_key, monkeypatch, index
     for name in sample["names"]:
         for part in name.split():
             assert part not in payload, (sample["id"], part)
-    assert "[PERSON-1]" in payload
+    if sample["names"]:  # a story with no names has no codes to find
+        assert "[PERSON-1]" in payload
 
 
 def test_pidgin_story_is_sent_with_its_names_replaced(with_key, monkeypatch):
@@ -214,3 +216,32 @@ def test_today_is_sent_with_the_story_so_weekdays_can_be_resolved(with_key, monk
 
 def test_the_prompt_tells_the_model_how_to_resolve_a_weekday():
     assert "most recent such weekday before today's date" in ai.INSTRUCTIONS
+
+
+# --- place of arrest is kept apart from place held ---
+
+def _sample_story_4():
+    return next(s for s in SAMPLES if s["id"] == "sample-story-4")
+
+
+def test_the_sample_story_gives_the_place_of_arrest_and_not_the_place_held(no_key):
+    story = _sample_story_4()
+    result = ai.extract_case_fields(story["story"], story["names"])
+    assert result["source"] == "sample"
+    assert result["fields"]["place_of_arrest"] == "Tanke"
+    assert result["fields"]["place_held"] is None
+
+
+def test_the_sample_story_keeps_the_place_of_arrest_when_gemini_answers(with_key, monkeypatch):
+    story = _sample_story_4()
+    reply = '{"arrest_date": null, "place_of_arrest": "Tanke", "place_held": null, "charge": null, "remand_order_date": null, "court_appearance_date": null}'
+    models = StubModels(reply_text=reply)
+    _use_stub(monkeypatch, models)
+    result = ai.extract_case_fields(story["story"], story["names"], today=date(2026, 12, 18))
+    assert result["fields"]["place_of_arrest"] == "Tanke"
+    assert result["fields"]["place_held"] is None
+
+
+def test_the_prompt_separates_the_place_of_arrest_from_the_place_held():
+    assert "place_of_arrest" in ai.INSTRUCTIONS
+    assert "Not the place of arrest." in ai.INSTRUCTIONS
