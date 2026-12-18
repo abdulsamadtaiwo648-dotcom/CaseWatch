@@ -43,6 +43,7 @@ class DeadlineResult:
     status: str
     completed_on: Optional[date]
     days_left: Optional[int]  # negative once passed; None when met or unknown
+    message: Optional[str] = None  # what the family should do, for an unknown status
 
 
 def add_months(start: date, months: int) -> date:
@@ -122,6 +123,12 @@ def _evaluate_rule(rule: dict, facts: dict, today: date, resolved: dict[str, dat
 
     due = _deadline_date(anchor, rule["deadline"])
     completed = _parse_date(facts.get(rule["completed_by"])) if rule.get("completed_by") else None
+
+    # A date the family may not be able to know (for example, the police record date):
+    # with no date, the status is unknown and the message says who to ask.
+    if completed is None and rule.get("if_not_recorded") == "unknown":
+        return DeadlineResult(**base, deadline_date=due, status=UNKNOWN, completed_on=None,
+                              days_left=(due - today).days, message=rule.get("unknown_message"))
 
     if completed is not None:
         if completed < anchor:

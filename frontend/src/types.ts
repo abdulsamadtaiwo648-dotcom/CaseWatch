@@ -12,6 +12,7 @@ export interface ClockDeadline {
   completed_on: string | null;
   days_left: number | null;
   days_overdue: number;
+  message?: string | null; // what to do when the status is unknown, e.g. "Ask the police station"
 }
 
 export interface Clock {

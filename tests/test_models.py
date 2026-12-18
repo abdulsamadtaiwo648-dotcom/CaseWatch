@@ -6,7 +6,7 @@ from datetime import date
 import pytest
 
 from app.models import Case, connect, get_case, init_db, insert_case, list_cases
-from app.rules import DUE_SOON, MET, PASSED, evaluate
+from app.rules import DUE_SOON, MET, PASSED, UNKNOWN, evaluate
 from app.seed import SAMPLE_PATH, load_sample_cases, seed
 
 
@@ -92,22 +92,22 @@ def test_seeded_cases_give_expected_deadline_statuses(tmp_path):
             return {r.rule_id: r.status for r in evaluate(get_case(conn, code).facts(), today=today)}
 
         # Court date 2026-10-15 is before the 2-month deadline 2026-11-01: met.
-        # The record-of-arrest rule (s.15(2)) applies to any case with an arrest date,
-        # and no record date is stored, so it shows as passed.
+        # The record-of-arrest rule (s.15(2)) applies to any case with an arrest date.
+        # With no record date the family may not know it, so it is unknown ("ask the police station").
         assert statuses("SAMPLE-001") == {
             "const_s35_custody_court": MET,
-            "acja_s15_2_arrest_recorded": PASSED,
+            "acja_s15_2_arrest_recorded": UNKNOWN,
             "acja_s296_remand_14_days": MET,
         }
         # Custody from 2026-10-20: deadline 2026-12-20, two days after `today`: due soon.
         assert statuses("SAMPLE-002") == {
             "const_s35_custody_court": DUE_SOON,
-            "acja_s15_2_arrest_recorded": PASSED,
+            "acja_s15_2_arrest_recorded": UNKNOWN,
         }
         # Bail from 2026-06-05: 3-month deadline 2026-09-05 has passed with no court date.
         assert statuses("SAMPLE-003") == {
             "const_s35_bail_court": PASSED,
-            "acja_s15_2_arrest_recorded": PASSED,
+            "acja_s15_2_arrest_recorded": UNKNOWN,
         }
     finally:
         conn.close()

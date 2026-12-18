@@ -145,6 +145,7 @@ def case_clock(case_id: int, today: Optional[date] = None) -> dict:
                 "completed_on": r.completed_on.isoformat() if r.completed_on else None,
                 "days_left": r.days_left,
                 "days_overdue": rules.days_overdue(r),
+                "message": r.message,
             }
             for r in results
         ],
