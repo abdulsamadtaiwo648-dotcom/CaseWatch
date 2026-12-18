@@ -90,6 +90,28 @@ Build the rules engine in app/rules.py that reads rules.json and returns each de
 
 ---
 
+### Task 3: SQLite Case model and sample seed
+
+**Time:** Fri 12:12 UTC
+
+**Prompt I gave the agent:**
+
+```
+Add the SQLite Case model and seed 3 made-up sample cases from data/sample_cases.json.
+```
+
+**What the agent produced:** `app/models.py` (`Case` dataclass with `facts()` matching the rules engine field names; `cases` table with a `custody_status` check constraint; insert, get and list functions using stdlib `sqlite3`; insert ignores duplicate case codes). `app/seed.py` (loads `data/sample_cases.json` and inserts into `data/casewatch.db`; run as `python -m app.seed`). `data/sample_cases.json` with 3 made-up cases coded SAMPLE-001 to SAMPLE-003 (two custody, one bail; no names). `tests/test_models.py` with 8 tests.
+
+**How I tested it:** `.venv/bin/python -m pytest -v`: **32 passed in 0.08s** (8 new, 24 from the rules engine). `.venv/bin/python -m app.seed` twice: first run "Seeded 3 sample case(s)", second run "Seeded 0 sample case(s)". Listed the stored cases from the real database: SAMPLE-001, SAMPLE-002, SAMPLE-003.
+
+**Result:** worked
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -129,3 +151,4 @@ One line per task, added as work happens.
 | --- | --- | --- |
 | Fri 12:01 UTC | Task 1: project skeleton from README layout | worked |
 | Fri 12:02 UTC | Task 2: rules engine for legal deadlines (24 tests passing) | worked |
+| Fri 12:12 UTC | Task 3: SQLite Case model and sample seed (32 tests passing) | worked |

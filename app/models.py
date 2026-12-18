@@ -1,1 +1,119 @@
-"""Case and Deadline models. To be built in a later task."""
+"""Case model and SQLite storage.
+
+Only made-up sample data is stored here (see data/sample_cases.json).
+Field names match the facts that app/rules.py reads, so a Case can be passed
+straight to rules.evaluate() through Case.facts().
+
+Uses the standard library sqlite3 module, so no extra dependency is needed.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+from typing import Optional
+
+DB_PATH = Path(__file__).resolve().parent.parent / "data" / "casewatch.db"
+
+CUSTODY_STATUSES = ("custody", "bail")
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS cases (
+    id                    INTEGER PRIMARY KEY AUTOINCREMENT,
+    case_code             TEXT NOT NULL UNIQUE,
+    custody_status        TEXT NOT NULL CHECK (custody_status IN ('custody', 'bail')),
+    arrest_date           TEXT,
+    court_appearance_date TEXT,
+    remand_order_date     TEXT,
+    remand_review_date    TEXT,
+    is_sample             INTEGER NOT NULL DEFAULT 1
+);
+"""
+
+DATE_FIELDS = ("arrest_date", "court_appearance_date", "remand_order_date", "remand_review_date")
+
+
+@dataclass(frozen=True)
+class Case:
+    case_code: str
+    custody_status: str
+    arrest_date: Optional[date] = None
+    court_appearance_date: Optional[date] = None
+    remand_order_date: Optional[date] = None
+    remand_review_date: Optional[date] = None
+    is_sample: bool = True
+    id: Optional[int] = None
+
+    def facts(self) -> dict:
+        """The facts the rules engine reads, with dates as ISO strings."""
+        return {
+            "custody_status": self.custody_status,
+            **{name: getattr(self, name).isoformat() if getattr(self, name) else None
+               for name in DATE_FIELDS},
+        }
+
+
+def connect(db_path: Path = DB_PATH) -> sqlite3.Connection:
+    Path(db_path).parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    return conn
+
+
+def init_db(conn: sqlite3.Connection) -> None:
+    conn.executescript(SCHEMA)
+    conn.commit()
+
+
+def _parse_optional_date(value) -> Optional[str]:
+    if value is None or value == "":
+        return None
+    if isinstance(value, date):
+        return value.isoformat()
+    return date.fromisoformat(value).isoformat()  # raises ValueError if not an ISO date
+
+
+def insert_case(conn: sqlite3.Connection, case: Case) -> bool:
+    """Insert a case. Returns False (and changes nothing) if its case_code already exists."""
+    values = {
+        "case_code": case.case_code,
+        "custody_status": case.custody_status,
+        "is_sample": 1 if case.is_sample else 0,
+        **{name: _parse_optional_date(getattr(case, name)) for name in DATE_FIELDS},
+    }
+    cursor = conn.execute(
+        """
+        INSERT OR IGNORE INTO cases
+            (case_code, custody_status, arrest_date, court_appearance_date,
+             remand_order_date, remand_review_date, is_sample)
+        VALUES
+            (:case_code, :custody_status, :arrest_date, :court_appearance_date,
+             :remand_order_date, :remand_review_date, :is_sample)
+        """,
+        values,
+    )
+    conn.commit()
+    return cursor.rowcount == 1
+
+
+def _row_to_case(row: sqlite3.Row) -> Case:
+    return Case(
+        id=row["id"],
+        case_code=row["case_code"],
+        custody_status=row["custody_status"],
+        is_sample=bool(row["is_sample"]),
+        **{name: date.fromisoformat(row[name]) if row[name] else None for name in DATE_FIELDS},
+    )
+
+
+def get_case(conn: sqlite3.Connection, case_code: str) -> Optional[Case]:
+    row = conn.execute("SELECT * FROM cases WHERE case_code = ?", (case_code,)).fetchone()
+    return _row_to_case(row) if row else None
+
+
+def list_cases(conn: sqlite3.Connection) -> list[Case]:
+    rows = conn.execute("SELECT * FROM cases ORDER BY case_code").fetchall()
+    return [_row_to_case(row) for row in rows]
