@@ -1,3 +1,4 @@
+import os
 """Tests for the extra facts a case can hold, and the list of saved cases. Every name and date is made up."""
 
 import sqlite3
@@ -65,6 +66,8 @@ def test_list_returns_saved_cases_in_order():
     assert codes == ["SAMPLE-LIST-A", "SAMPLE-LIST-B"]
 
 
+@pytest.mark.skipif(bool(os.getenv("POSTGRES_URL") or os.getenv("DATABASE_URL")),
+                    reason="builds an old SQLite file; the SQLite path is tested without POSTGRES_URL")
 def test_a_database_from_before_the_new_columns_is_migrated(temp_db):
     old = sqlite3.connect(temp_db)
     old.executescript(

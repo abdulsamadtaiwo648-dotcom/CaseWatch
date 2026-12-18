@@ -4,7 +4,9 @@ Only made-up sample data is stored here (see data/sample_cases.json).
 Field names match the facts that app/rules.py reads, so a Case can be passed
 straight to rules.evaluate() through Case.facts().
 
-Uses the standard library sqlite3 module, so no extra dependency is needed.
+Uses SQLite locally and in tests. On Vercel, set POSTGRES_URL (Vercel Postgres
+sets it) and the same code uses that Postgres database, which keeps the data
+between requests.
 """
 
 from __future__ import annotations
@@ -12,6 +14,7 @@ from __future__ import annotations
 import os
 import re
 import sqlite3
+from typing import Any
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -103,7 +106,45 @@ class Case:
         }
 
 
-def connect(db_path: Path = DB_PATH) -> sqlite3.Connection:
+# Postgres connection string. Vercel Postgres sets POSTGRES_URL; DATABASE_URL also works.
+POSTGRES_URL = os.getenv("POSTGRES_URL") or os.getenv("DATABASE_URL") or ""
+
+
+class _PostgresConnection:
+    """A thin wrapper so the code below can use one style of SQL for both databases.
+    It turns '?' and ':name' placeholders into Postgres form and runs the schema statement by statement."""
+
+    def __init__(self, raw: Any):
+        self._raw = raw
+
+    def execute(self, sql: str, params: Any = None):
+        cursor = self._raw.cursor()
+        cursor.execute(_to_postgres(sql), params if params else None)
+        return cursor
+
+    def executescript(self, script: str) -> None:
+        for statement in script.split(";"):
+            if statement.strip():
+                self.execute(statement.replace("INTEGER PRIMARY KEY AUTOINCREMENT", "SERIAL PRIMARY KEY"))
+
+    def commit(self) -> None:
+        self._raw.commit()
+
+    def close(self) -> None:
+        self._raw.close()
+
+
+def _to_postgres(sql: str) -> str:
+    sql = re.sub(r"(?<![\w:]):([A-Za-z_]\w*)", r"%(\1)s", sql)  # :name -> %(name)s
+    return sql.replace("?", "%s")  # ? -> %s
+
+
+def connect(db_path: Path = DB_PATH):
+    if POSTGRES_URL:
+        import psycopg
+        from psycopg.rows import dict_row
+
+        return _PostgresConnection(psycopg.connect(POSTGRES_URL, row_factory=dict_row))
     Path(db_path).parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
@@ -111,10 +152,14 @@ def connect(db_path: Path = DB_PATH) -> sqlite3.Connection:
     return conn
 
 
-def init_db(conn: sqlite3.Connection) -> None:
+def init_db(conn) -> None:
     conn.executescript(SCHEMA)
     # Databases made before a column existed get it added.
-    columns = {row["name"] for row in conn.execute("PRAGMA table_info(cases)")}
+    if isinstance(conn, _PostgresConnection):
+        rows = conn.execute("SELECT column_name AS name FROM information_schema.columns WHERE table_name = 'cases'")
+    else:
+        rows = conn.execute("PRAGMA table_info(cases)")
+    columns = {row["name"] for row in rows}
     for name, column_type in EXTRA_COLUMNS.items():
         if name not in columns:
             conn.execute(f"ALTER TABLE cases ADD COLUMN {name} {column_type}")
@@ -144,7 +189,7 @@ def _bool_to_db(value: Optional[bool]) -> Optional[int]:
 CASE_CODE_PREFIX = "KW-"
 
 
-def next_case_code(conn: sqlite3.Connection) -> str:
+def next_case_code(conn) -> str:
     """The next case code after the highest KW-NNNN in the database, e.g. KW-0001, KW-0002.
     Sample codes (SAMPLE-...) do not count."""
     numbers = []
@@ -155,7 +200,7 @@ def next_case_code(conn: sqlite3.Connection) -> str:
     return f"{CASE_CODE_PREFIX}{(max(numbers) if numbers else 0) + 1:04d}"
 
 
-def insert_case(conn: sqlite3.Connection, case: Case) -> bool:
+def insert_case(conn, case: Case) -> bool:
     """Insert a case. Returns False (and changes nothing) if its case_code already exists."""
     if case.helper_relation is not None and case.helper_relation not in RELATIONS:
         raise ValueError(f"helper_relation must be one of {RELATIONS}")
@@ -171,7 +216,7 @@ def insert_case(conn: sqlite3.Connection, case: Case) -> bool:
     names = ["case_code", "custody_status", "is_sample", "helper_relation", *DATE_FIELDS, *BOOL_FIELDS, ARREST_TIME_FIELD]
     placeholders = ", ".join(f":{name}" for name in names)
     cursor = conn.execute(
-        f"INSERT OR IGNORE INTO cases ({', '.join(names)}) VALUES ({placeholders})",
+        f"INSERT INTO cases ({', '.join(names)}) VALUES ({placeholders}) ON CONFLICT (case_code) DO NOTHING",
         values,
     )
     conn.commit()
@@ -191,34 +236,35 @@ def _row_to_case(row: sqlite3.Row) -> Case:
     )
 
 
-def get_case(conn: sqlite3.Connection, case_code: str) -> Optional[Case]:
+def get_case(conn, case_code: str) -> Optional[Case]:
     row = conn.execute("SELECT * FROM cases WHERE case_code = ?", (case_code,)).fetchone()
     return _row_to_case(row) if row else None
 
 
-def get_case_by_id(conn: sqlite3.Connection, case_id: int) -> Optional[Case]:
+def get_case_by_id(conn, case_id: int) -> Optional[Case]:
     row = conn.execute("SELECT * FROM cases WHERE id = ?", (case_id,)).fetchone()
     return _row_to_case(row) if row else None
 
 
-def list_cases(conn: sqlite3.Connection) -> list[Case]:
+def list_cases(conn) -> list[Case]:
     rows = conn.execute("SELECT * FROM cases ORDER BY id").fetchall()
     return [_row_to_case(row) for row in rows]
 
 
-def insert_sent(conn: sqlite3.Connection, case_id: int, rule_id: str, office: str,
+def insert_sent(conn, case_id: int, rule_id: str, office: str,
                 draft_text: str, sent_at: str) -> int:
     """Record a request the helper has marked as sent. Returns its id."""
     cursor = conn.execute(
         "INSERT INTO sent_requests (case_id, rule_id, office, draft_text, sent_at)"
-        " VALUES (?, ?, ?, ?, ?)",
+        " VALUES (?, ?, ?, ?, ?) RETURNING id",
         (case_id, rule_id, office, draft_text, sent_at),
     )
+    new_id = cursor.fetchone()["id"]
     conn.commit()
-    return cursor.lastrowid
+    return new_id
 
 
-def list_sent(conn: sqlite3.Connection, case_id: int) -> list[dict]:
+def list_sent(conn, case_id: int) -> list[dict]:
     rows = conn.execute(
         "SELECT id, case_id, rule_id, office, draft_text, sent_at FROM sent_requests"
         " WHERE case_id = ? ORDER BY id", (case_id,),
