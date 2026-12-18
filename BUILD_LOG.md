@@ -46,6 +46,28 @@ Copy this block for each task.
 
 ---
 
+### Task 1: Project skeleton from the README layout
+
+**Time:** Fri 12:01 UTC
+
+**Prompt I gave the agent:**
+
+```
+Read CLAUDE.md and README.md. Set up the project structure from the README, with requirements.txt, .gitignore and .env.example. Don't build features yet.
+```
+
+**What the agent produced:** `requirements.txt`, `.gitignore`, `.env.example`, `app/` stubs (`main.py` with an empty FastAPI app, plus `models.py`, `rules.py`, `ai.py`, `privacy.py` as docstring-only files), empty `rules.json` and `data/sample_cases.json`, `laws/SOURCES.md` listing the three sources as not yet added, `tests/__init__.py`, `static/.gitkeep`. Commit `f08e497`.
+
+**How I tested it:** Created a venv and ran `pip install -r requirements.txt` (exit 0). Ran `python -c "from app.main import app"` (printed `app ok CaseWatch`). Ran `pytest` (no tests collected). Parsed `rules.json` and `data/sample_cases.json` with `json.load` (ok).
+
+**Result:** worked
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -82,3 +104,4 @@ One line per task, added as work happens.
 
 | Time | Task | Status |
 | --- | --- | --- |
+| Fri 12:01 UTC | Task 1: project skeleton from README layout | worked |
