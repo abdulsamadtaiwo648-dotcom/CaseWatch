@@ -1,0 +1,11 @@
+# Runtime
+fastapi
+uvicorn[standard]
+python-multipart
+pydantic
+python-dotenv
+google-genai
+
+# Tests
+pytest
+httpx
