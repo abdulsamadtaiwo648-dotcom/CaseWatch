@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import * as api from "./api";
 
 function mockFetch(status: number, body: unknown) {
-  return vi.fn(async () => ({ ok: status >= 200 && status < 300, status, json: async () => body }));
+  return vi.fn(async (_input?: unknown, _init?: unknown) => ({ ok: status >= 200 && status < 300, status, json: async () => body }));
 }
 
 describe("api", () => {
