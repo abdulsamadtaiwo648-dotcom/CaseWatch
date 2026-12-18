@@ -178,6 +178,31 @@ Use laws/acja-2015-key-sections.md to write the rules in rules.json, all marked 
 
 ---
 
+### Task 7: Privacy first (names to codes)
+
+**Time:** Fri 12:41 UTC
+
+(The user numbered this "Task 4: Privacy first". Task 4 in this log is already the ACJA text, so it is logged here as Task 7.)
+
+**Prompt I gave the agent:**
+
+```
+Task 4: Privacy first
+"Create app/privacy.py that replaces names in text with case codes before anything is sent to Gemini, and puts them back afterwards. Write tests proving no name from the sample cases reaches the AI request."
+```
+
+**What the agent produced:** `app/privacy.py`: `make_codes()` (name → `[PERSON-n]`, same name same code), `redact()` (full names and name words of 3+ letters, case-insensitive, whole words only), `restore()`, `find_names()`, and `prepare_request()`, which redacts and raises `PrivacyError` if a registered name is still present. `tests/test_privacy.py`: 16 tests. The sample cases contain no names, so the tests attach made-up names to sample-style stories. Gemini is not wired up yet, so the tests check the payload that `prepare_request()` builds. Limit: the guard only checks names that were registered, so the extraction step must register every name.
+
+**How I tested it:** `.venv/bin/python -m pytest -q`: **62 passed in 0.13s** (16 new, 46 earlier).
+
+**Result:** worked
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -190,6 +215,7 @@ The judges want to see that I checked the agent's work. Record each real mistake
 | 4 | The Task 4 prompt in this log was a paraphrase ("Read the uploaded ACJA 2015 files…"), not the message copied exactly as CLAUDE.md requires. | Re-checking the log entries against CLAUDE.md after Task 6 | Prompt field replaced with the exact @-mentions the user sent. |
 | 5 | The new test `test_no_chain_rules_when_no_longer_on_remand` expected only the first-order rule. The custody rule also ran (custody case, no arrest date, so `unknown`). First run: 1 failed. | Pytest output on the first run | Test now checks that no chained s.296 rule ID appears. Re-run: 41 passed. |
 | 6 | A regex used to add the `_custody()` helper also rewrote three remand tests (lines 143, 152, 158) that should not change. | Grep of the changed lines before running the suite | Those three lines reverted to `evaluate(...)`. Re-run: 46 passed. |
+| 7 | Before the first run, two tests were wrong: a muddled restore assertion, and a guard test that expected a raise where redaction was actually correct. | Re-reading the test file before running it | Restore test checks full names come back and no codes remain. Guard test now breaks redaction on purpose with monkeypatch to prove the guard raises. |
 
 | | | | |
 
@@ -227,3 +253,4 @@ One line per task, added as work happens.
 | Fri 12:19 UTC | Task 4: ACJA 2015 text added to /laws; s.296 rule checked (still unverified) | worked |
 | Fri 12:24 UTC | Task 5: remaining s.296 steps added as chained rules (41 tests passing) | worked |
 | Fri 12:31 UTC | Task 6: ACJA rules from key-sections summary, with quotes (46 tests passing) | worked |
+| Fri 12:41 UTC | Task 7: privacy first, names to codes (62 tests passing) | worked |
