@@ -1,0 +1,29 @@
+[
+  {
+    "case_code": "SAMPLE-001",
+    "custody_status": "custody",
+    "arrest_date": "2026-09-01",
+    "court_appearance_date": "2026-10-15",
+    "remand_order_date": "2026-09-03",
+    "remand_review_date": "2026-09-15",
+    "is_sample": true
+  },
+  {
+    "case_code": "SAMPLE-002",
+    "custody_status": "custody",
+    "arrest_date": "2026-10-20",
+    "court_appearance_date": null,
+    "remand_order_date": null,
+    "remand_review_date": null,
+    "is_sample": true
+  },
+  {
+    "case_code": "SAMPLE-003",
+    "custody_status": "bail",
+    "arrest_date": "2026-06-05",
+    "court_appearance_date": null,
+    "remand_order_date": null,
+    "remand_review_date": null,
+    "is_sample": true
+  }
+]

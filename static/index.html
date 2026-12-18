@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CaseWatch</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; max-width: 640px; color: #1b1b1b; }
+    h1 { font-size: 1.4em; }
+    h2 { font-size: 1.15em; margin-top: 28px; }
+    textarea, input, select { width: 100%; box-sizing: border-box; font: inherit; padding: 8px; margin-top: 6px; }
+    textarea { min-height: 120px; }
+    button { font: inherit; padding: 10px 14px; margin: 8px 8px 0 0; border: 1px solid #333; background: #fff; border-radius: 6px; }
+    button.primary { background: #1b5e20; color: #fff; border-color: #1b5e20; }
+    .voice[hidden] { display: none; }
+    .notice { font-size: 0.9em; color: #555; margin-top: 8px; }
+    .error { color: #b00020; margin-top: 8px; }
+    pre, .out { white-space: pre-wrap; background: #f5f5f5; padding: 10px; border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <h1>CaseWatch</h1>
+
+  <section id="start-case">
+    <h2>Start a case</h2>
+    <label>The family's account (English or Pidgin)
+      <textarea id="story" placeholder="Tell us what happened, in your own words."></textarea>
+    </label>
+    <label>Names of people in the account (comma separated)
+      <input id="names" placeholder="e.g. Tunde Ayodele, Grace Eze">
+    </label>
+    <button id="extract" class="primary">Read the account</button>
+    <button id="record" class="voice" hidden>Record</button>
+    <div class="notice">Names are replaced with codes before anything is sent to the AI.</div>
+    <div id="start-error" class="error"></div>
+    <div id="result" class="out" hidden></div>
+  </section>
+
+  <section id="explanation">
+    <h2>Explanation</h2>
+    <div id="explain-text" class="out">Read an account above to see its key facts here.</div>
+    <label>Listen in
+      <select id="lang">
+        <option value="pcm">Pidgin</option>
+        <option value="yo">Yoruba</option>
+        <option value="ha">Hausa</option>
+        <option value="ig">Igbo</option>
+      </select>
+    </label>
+    <button id="listen" class="voice" hidden>Listen</button>
+    <audio id="player" controls hidden></audio>
+    <div id="listen-error" class="error"></div>
+    <div class="notice">This is guidance, not legal advice.</div>
+  </section>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const FIELD_LABELS = {
+      arrest_date: "Arrest date",
+      place_held: "Place held",
+      charge: "Charge",
+      remand_order_date: "Remand order date",
+      court_appearance_date: "Next court date",
+    };
+
+    async function call(url, options) {
+      const response = await fetch(url, options);
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.detail || ("Request failed (" + response.status + ")"));
+      return body;
+    }
+
+    function showFields(extraction) {
+      const lines = Object.keys(FIELD_LABELS).map((key) => {
+        const value = extraction.fields[key];
+        return FIELD_LABELS[key] + ": " + (value || "not stated");
+      });
+      if (extraction.label) lines.unshift(extraction.label);
+      lines.push("This is guidance, not legal advice.");
+      return lines.join("\n");
+    }
+
+    function showResult(extraction, transcript) {
+      const out = $("result");
+      out.hidden = false;
+      out.textContent = (transcript ? "Transcript:\n" + transcript + "\n\n" : "") + showFields(extraction);
+      $("explain-text").textContent = showFields(extraction);
+    }
+
+    function namesList() {
+      return $("names").value.split(",").map((s) => s.trim()).filter(Boolean);
+    }
+
+    $("extract").onclick = async () => {
+      $("start-error").textContent = "";
+      try {
+        const extraction = await call("/cases/extract", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ story: $("story").value, names: namesList() }),
+        });
+        showResult(extraction, "");
+      } catch (err) {
+        $("start-error").textContent = err.message;
+      }
+    };
+
+    // Record: capture a short clip, send it to the server, which transcribes and reads it.
+    let recorder = null;
+    let chunks = [];
+    let stopTimer = null;
+    const MAX_RECORD_MS = 60000; // keeps clips short, which keeps credits down
+
+    $("record").onclick = async () => {
+      $("start-error").textContent = "";
+      if (recorder && recorder.state === "recording") { recorder.stop(); return; }
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      } catch (err) {
+        $("start-error").textContent = "The microphone is not available: " + err.message;
+        return;
+      }
+      chunks = [];
+      recorder = new MediaRecorder(stream);
+      recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+      recorder.onstop = async () => {
+        clearTimeout(stopTimer);
+        stream.getTracks().forEach((t) => t.stop());
+        $("record").textContent = "Record";
+        const type = recorder.mimeType || "audio/webm";
+        const form = new FormData();
+        form.append("file", new File([new Blob(chunks, { type })], "recording.webm", { type }));
+        namesList().forEach((n) => form.append("names", n));
+        try {
+          const body = await call("/voice/transcribe", { method: "POST", body: form });
+          if (body.extraction) showResult(body.extraction, body.transcript);
+          else $("start-error").textContent = "No speech was heard in the recording.";
+        } catch (err) {
+          $("start-error").textContent = err.message;
+        }
+      };
+      recorder.start();
+      $("record").textContent = "Stop";
+      stopTimer = setTimeout(() => { if (recorder.state === "recording") recorder.stop(); }, MAX_RECORD_MS);
+    };
+
+    // Listen: the server mints a stream ticket; the browser plays the stream.
+    $("listen").onclick = async () => {
+      $("listen-error").textContent = "";
+      try {
+        const body = await call("/voice/tts", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ text: $("explain-text").textContent, target_language: $("lang").value }),
+        });
+        const player = $("player");
+        player.hidden = false;
+        player.src = body.stream_url;
+        await player.play();
+      } catch (err) {
+        $("listen-error").textContent = err.message;
+      }
+    };
+
+    // Show the voice buttons only when the server has a key.
+    fetch("/voice/status")
+      .then((r) => r.json())
+      .then((status) => {
+        if (status.enabled) document.querySelectorAll(".voice").forEach((el) => { el.hidden = false; });
+      })
+      .catch(() => { /* keep voice hidden if the status check fails */ });
+  </script>
+</body>
+</html>

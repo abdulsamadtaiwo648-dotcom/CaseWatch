@@ -1,0 +1,337 @@
+# CaseWatch build log
+
+How I directed, checked and tested the AI agent that helped build CaseWatch at the Kwara AI Summit 2.0 Hackathon (18–19 December 2026).
+
+## Tools
+
+| Tool | What I used it for |
+| --- | --- |
+| Claude Code (Anthropic) | AI coding agent: writing and testing code, directed task by task |
+| Google Gemini API | The AI features inside the app |
+| _[Planning tools, if any]_ | _[e.g. planning the concept and pitch]_ |
+
+## How I worked with the agent
+
+1. I split the project into small tasks and gave the agent one at a time.
+2. For each task, I said what to build, which files to touch and how it would be tested.
+3. I ran the code and tests myself before accepting anything.
+4. When something was wrong, I either asked the agent to fix it with a clear explanation or fixed it by hand.
+5. I checked every legal rule against the law text myself. The agent was never trusted on the law.
+
+---
+
+## Tasks
+
+Copy this block for each task.
+
+### Task _[number]_: _[short title]_
+
+**Time:** _[e.g. Fri 13:10]_
+
+**Prompt I gave the agent:**
+
+```
+[paste the exact prompt]
+```
+
+**What the agent produced:** _[one or two lines, e.g. "models.py with a Case model and a seed script"]_
+
+**How I tested it:** _[e.g. ran pytest; tried 3 sample stories; checked the dates by hand]_
+
+**Result:** _[worked / partly worked / failed]_
+
+**What I changed myself:** _[what you fixed or rewrote by hand, and why. Write "nothing" if nothing]_
+
+**Screenshot:** _[file name in /docs/screenshots, if any]_
+
+---
+
+### Task 1: Project skeleton from the README layout
+
+**Time:** Fri 12:01 UTC
+
+**Prompt I gave the agent:**
+
+```
+Read CLAUDE.md and README.md. Set up the project structure from the README, with requirements.txt, .gitignore and .env.example. Don't build features yet.
+```
+
+**What the agent produced:** `requirements.txt`, `.gitignore`, `.env.example`, `app/` stubs (`main.py` with an empty FastAPI app, plus `models.py`, `rules.py`, `ai.py`, `privacy.py` as docstring-only files), empty `rules.json` and `data/sample_cases.json`, `laws/SOURCES.md` listing the three sources as not yet added, `tests/__init__.py`, `static/.gitkeep`. Commit `f08e497`.
+
+**How I tested it:** Created a venv and ran `pip install -r requirements.txt` (exit 0). Ran `python -c "from app.main import app"` (printed `app ok CaseWatch`). Ran `pytest` (no tests collected). Parsed `rules.json` and `data/sample_cases.json` with `json.load` (ok).
+
+**Result:** worked
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none_
+
+---
+
+### Task 2: Rules engine for legal deadlines
+
+**Time:** Fri 12:02 UTC
+
+**Prompt I gave the agent:**
+
+```
+Build the rules engine in app/rules.py that reads rules.json and returns each deadline's date and status (met, met late, due soon, upcoming, passed). Add rules for Constitution s.35 and ACJA s.296, marked unverified. Write pytest tests with fixed dates and run them.
+```
+
+**What the agent produced:** `app/rules.py` (loads `rules.json`, adds calendar months with month-end clamping, returns a `DeadlineResult` per applicable rule with date, status, days left and `verified` flag; takes `today` as a parameter). `rules.json` with three rules, all `verified: false`: Constitution s.35(4)(a) (2 months, custody), s.35(4)(b) (3 months, bail), ACJA s.296 (14 days from remand order). Added a sixth status, `unknown`, for when the anchor date is missing. `tests/test_rules.py` with 24 tests.
+
+**How I tested it:** `.venv/bin/python -m pytest -v`. First run: 12 failed, 12 passed. After the fix below: **24 passed in 0.04s**.
+
+**Result:** worked
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none_
+
+---
+
+### Task 3: SQLite Case model and sample seed
+
+**Time:** Fri 12:12 UTC
+
+**Prompt I gave the agent:**
+
+```
+Add the SQLite Case model and seed 3 made-up sample cases from data/sample_cases.json.
+```
+
+**What the agent produced:** `app/models.py` (`Case` dataclass with `facts()` matching the rules engine field names; `cases` table with a `custody_status` check constraint; insert, get and list functions using stdlib `sqlite3`; insert ignores duplicate case codes). `app/seed.py` (loads `data/sample_cases.json` and inserts into `data/casewatch.db`; run as `python -m app.seed`). `data/sample_cases.json` with 3 made-up cases coded SAMPLE-001 to SAMPLE-003 (two custody, one bail; no names). `tests/test_models.py` with 8 tests.
+
+**How I tested it:** `.venv/bin/python -m pytest -v`: **32 passed in 0.08s** (8 new, 24 from the rules engine). `.venv/bin/python -m app.seed` twice: first run "Seeded 3 sample case(s)", second run "Seeded 0 sample case(s)". Listed the stored cases from the real database: SAMPLE-001, SAMPLE-002, SAMPLE-003.
+
+**Result:** worked
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none_
+
+---
+
+### Task 4: Add ACJA 2015 text to /laws and check the s.296 rule
+
+**Time:** Fri 12:19 UTC
+
+**Prompt I gave the agent:**
+
+```
+@"/root/.claude/uploads/d9416b78-8a18-54c4-b6be-398af0c5723e/ddd1aae5-acja-2015-full-ocr.txt" @"/root/.claude/uploads/d9416b78-8a18-54c4-b6be-398af0c5723e/da423724-acja-2015-key-sections.md"
+```
+
+**What the agent produced:** `laws/acja-2015-ocr.txt` (full OCR text of the ACJA 2015). `laws/SOURCES.md` updated: ACJA marked as added as OCR text, scope noted as federal courts and FCT only. `rules.json`: the s.296 rule's source now says s.296(1) and federal scope; its note says the Kwara ACJL equivalent still needs checking. The rule stays `verified: false`. The key-sections summary was **not** saved to the repo: its commentary names a person ("Dele's case"), and CLAUDE.md forbids real names in the repo.
+
+**How I tested it:** Searched the OCR text for s.296 and read PDF pages 141–142: s.296(1) (14 days, first instance) and s.296(2) (14-day extension on written application) match the rule. `.venv/bin/python -m pytest -q`: **32 passed in 0.06s**. `rules.json` parses.
+
+**Result:** worked
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none_
+
+---
+
+### Task 5: Remaining ACJA s.296 steps as rules
+
+**Time:** Fri 12:24 UTC
+
+**Prompt I gave the agent:**
+
+```
+add the remaining s.296 steps as rules
+```
+
+**What the agent produced:** `app/rules.py`: an anchor can now be `{"rule": id}`, meaning the deadline of an earlier rule, so steps chain; `evaluate()` resolves them in file order. `rules.json`: four new unverified rules: s.296(2) extension (14 days after the first order ends), s.296(4) show-cause hearing (two branches, depending on whether the remand was extended), s.296(5) final extension (14 days from the show-cause hearing), s.296(6) release (at the end of the final extension). Each rule applies only while `still_on_remand` is true. `tests/test_rules.py`: 9 new chain tests with fixed dates.
+
+**How I tested it:** `.venv/bin/python -m pytest -v`: first run 40 passed, 1 failed, which was a wrong assertion in my new test (the custody rule runs for a custody case with no arrest date, which gives `unknown`). Fixed the assertion; re-run: **41 passed in 0.10s**. `rules.json` parses.
+
+**Result:** worked
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none_
+
+---
+
+### Task 6: ACJA rules written from the key-sections summary, with quotes
+
+**Time:** Fri 12:31 UTC
+
+**Prompt I gave the agent:**
+
+```
+Use laws/acja-2015-key-sections.md to write the rules in rules.json, all marked unverified, and quote these sections in the explanations.
+```
+
+**What the agent produced:** `laws/acja-2015-key-sections.md` (the summary, with the one sentence naming a person removed). `rules.json`: two new unverified rules from the summary, s.15(2) arrest recorded within 48 hours (2 days) and s.30(1) police bail within 24 hours (1 day, non-capital only, needs `capital_offence: false`). Each ACJA rule now has a `quote` and `quote_source` (section and PDF page). The s.6(2) next-of-kin rule was not written: it has no fixed deadline. The quotes are stored in rules.json for the explanation step; the explanation feature itself is not built yet.
+
+**How I tested it:** Confirmed s.15(2) (line 1558) and s.30(1) (line 1853) in `laws/acja-2015-ocr.txt`. `.venv/bin/python -m pytest -v`: first run 13 failed, because the new s.15(2) rule adds a second result for any case with an arrest date. Fixed by selecting the custody rule by ID in those tests. Added 5 tests; **46 passed in 0.12s**.
+
+**Result:** worked
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none_
+
+---
+
+### Task 7: Privacy first (names to codes)
+
+**Time:** Fri 12:41 UTC
+
+(The user numbered this "Task 4: Privacy first". Task 4 in this log is already the ACJA text, so it is logged here as Task 7.)
+
+**Prompt I gave the agent:**
+
+```
+Task 4: Privacy first
+"Create app/privacy.py that replaces names in text with case codes before anything is sent to Gemini, and puts them back afterwards. Write tests proving no name from the sample cases reaches the AI request."
+```
+
+**What the agent produced:** `app/privacy.py`: `make_codes()` (name → `[PERSON-n]`, same name same code), `redact()` (full names and name words of 3+ letters, case-insensitive, whole words only), `restore()`, `find_names()`, and `prepare_request()`, which redacts and raises `PrivacyError` if a registered name is still present. `tests/test_privacy.py`: 16 tests. The sample cases contain no names, so the tests attach made-up names to sample-style stories. Gemini is not wired up yet, so the tests check the payload that `prepare_request()` builds. Limit: the guard only checks names that were registered, so the extraction step must register every name.
+
+**How I tested it:** `.venv/bin/python -m pytest -q`: **62 passed in 0.13s** (16 new, 46 earlier).
+
+**Result:** worked
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none_
+
+---
+
+### Task 8: Read the family's story (POST /cases/extract)
+
+**Time:** Fri 12:48 UTC
+
+(The user numbered this "Task 5: Read the family's story". Task 5 in this log is already the chained s.296 rules, so it is logged here as Task 8.)
+
+**Prompt I gave the agent:**
+
+```
+Task 5: Read the family's story
+"Add POST /cases/extract. It sends a family's free-text story (English or Pidgin) to Gemini and returns case fields as JSON: arrest date, place held, charge, remand date, court dates. Without a GEMINI_API_KEY, return a labelled sample response. Test it with 3 sample stories, including one in Pidgin."
+```
+
+**What the agent produced:** `app/ai.py`: `extract_case_fields()`. Names are replaced with codes (`app/privacy.py`) before the request; the reply must be a JSON object; dates must be valid ISO dates, otherwise they are left empty with a warning; codes are restored in the returned fields. With no `GEMINI_API_KEY`, nothing is sent: the response is labelled `SAMPLE RESPONSE`, and it is the prepared answer for a sample story or all-empty fields for any other story. `app/main.py`: `POST /cases/extract` (body: `story`, `names`); 502 if the reply is not usable, 503 if a key is set but `GEMINI_MODEL` is not. `data/sample_stories.json`: 3 made-up stories, two English, one Pidgin, each with a sample extraction. `tests/test_extract.py`: 21 tests, no network (Gemini client replaced with a stub). `app/privacy.py` fixed (see mistakes).
+
+**How I tested it:** `.venv/bin/python -m pytest -q`: first run **82 passed, 1 failed** (story 2). Fixed; re-run: **83 passed in 0.59s**. Started the server with `uvicorn app.main:app` and posted the Pidgin story: returned the labelled sample with the expected fields. Server stopped.
+
+**Result:** worked (with Gemini not called: no key was set, and the stub covers the call path)
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none_
+
+---
+
+### Task 9: Optional voice with YarnGPT (Listen and Record)
+
+**Time:** Fri 12:57 UTC
+
+**Prompt I gave the agent:**
+
+```
+Add optional voice using the YarnGPT API (docs in docs/yarngpt-api.txt). 1) A Listen button on the explanation screen that uses POST /api/v1/tts/prepare with target_language (yo, ha, ig or pcm) and plays the stream. 2) A Record option on Start a case that uploads audio to POST /api/v1/asr with a fresh Idempotency-Key, polls GET /api/v1/asr/{job_id}, then sends the transcript through privacy.py and the existing extract endpoint. Key in .env as YARNGPT_API_KEY, server-side only. If the key is missing, hide the voice buttons. Test with one short clip to save credits.
+```
+
+(`docs/yarngpt-api.txt` was not in the repo. The user sent the docs URL https://yarngpt.ai/api-docs instead, which was fetched.)
+
+**What the agent produced:** `app/voice.py`: `prepare_tts()` (POST /api/v1/tts/prepare, returns an absolute stream URL), `transcribe()` (POST /api/v1/asr with a fresh 32-character hex Idempotency-Key per upload, then polls with backoff from 1 s to 5 s, with a 120 s limit). The key is read from `YARNGPT_API_KEY` and never returned. `app/main.py`: `GET /voice/status`, `POST /voice/tts`, `POST /voice/transcribe` (10 MB limit; the transcript goes through `extract_case_fields()`, which applies privacy.py). `static/index.html`: a minimal page with Start a case (Record, Read the account) and an explanation panel (Listen). The voice buttons stay hidden until `/voice/status` reports a key. `requirements.txt`: httpx moved to runtime. `.env.example`: `YARNGPT_API_KEY`. `tests/test_voice.py`: 22 tests, with httpx.MockTransport in place of YarnGPT.
+
+**How I tested it:** `.venv/bin/python -m pytest -q`: **108 passed in 0.75s** (22 new). No live YarnGPT call was made: no key is available in this session, and the live test would spend credits. The page was not opened in a browser.
+
+**Result:** partly worked. Server side and mocked tests pass. Live test not run.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none_
+
+---
+
+### Task 10: The clock (POST /cases and GET /cases/{id}/clock)
+
+**Time:** Fri 14:33 UTC
+
+**Prompt I gave the agent:**
+
+```
+The clock
+
+"Next task: Add POST /cases to save a confirmed case, and GET /cases/{id}/clock that returns each deadline from the rules engine with status and days overdue."
+```
+
+Decision given before the build: store sample cases only (`is_sample` must be true; anything else gets a 422).
+
+**What the agent produced:** `app/main.py`: `POST /cases` (201 on save, 409 on a duplicate `case_code`, 422 for `is_sample: false`, bad dates or an unknown custody status) and `GET /cases/{id}/clock` (404 for an unknown id; `?today=YYYY-MM-DD` optional, defaults to the server date). Each deadline shows status, deadline date, `days_left` and `days_overdue`. `app/rules.py`: `days_overdue()`. `app/models.py`: `get_case_by_id()`. `tests/test_cases_api.py`: 12 new tests on a temporary database.
+
+**How I tested it:** `python -m pytest -q`: first run **119 passed, 1 failed** (a test expected an empty list for a case with no arrest date; the rules engine correctly returns each applicable rule with status `unknown`). Test corrected, re-run: **120 passed in 0.91s**. No live Gemini call was made.
+
+**Result:** worked.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none_
+
+---
+
+## Mistakes the agent made that I caught
+
+The judges want to see that I checked the agent's work. Record each real mistake here.
+
+| Task | What the agent got wrong | How I found it | How it was fixed |
+| --- | --- | --- | --- |
+| 2 | The ACJA s.296 rule had empty `applies_when`, so it ran for every case. Any case with no remand order got an extra `unknown` result. 12 tests failed. | Pytest output on the first run | Added a `"*"` condition meaning "fact must be present", set the ACJA rule to require `remand_order_date`, and re-ran: 24 passed. |
+| 5 | The s.296(5) rule's note said it applies only after an extension, but its `applies_when` only checks `still_on_remand`. The law applies it after any show-cause hearing. | Re-reading the rule against the key-sections summary in task 6 | Note rewritten to match the rule and the law. |
+| 6 | Adding the s.15(2) rule gave a second result for every case with an arrest date, so 13 tests that unpacked a single result failed. I also miscounted the expected ACJA rules (9, not 8). | Pytest output on the first run; count assertion failure | Custody tests now select the custody rule by ID; count corrected to 8. Re-run: 46 passed. |
+| 4 | The Task 4 prompt in this log was a paraphrase ("Read the uploaded ACJA 2015 files…"), not the message copied exactly as CLAUDE.md requires. | Re-checking the log entries against CLAUDE.md after Task 6 | Prompt field replaced with the exact @-mentions the user sent. |
+| 5 | The new test `test_no_chain_rules_when_no_longer_on_remand` expected only the first-order rule. The custody rule also ran (custody case, no arrest date, so `unknown`). First run: 1 failed. | Pytest output on the first run | Test now checks that no chained s.296 rule ID appears. Re-run: 41 passed. |
+| 6 | A regex used to add the `_custody()` helper also rewrote three remand tests (lines 143, 152, 158) that should not change. | Grep of the changed lines before running the suite | Those three lines reverted to `evaluate(...)`. Re-run: 46 passed. |
+| 7 | Before the first run, two tests were wrong: a muddled restore assertion, and a guard test that expected a raise where redaction was actually correct. | Re-reading the test file before running it | Restore test checks full names come back and no codes remain. Guard test now breaks redaction on purpose with monkeypatch to prove the guard raises. |
+| 8 | **Privacy bug in task 7's `redact()`:** names were replaced one at a time, so a shared surname was replaced inside another person's full name. "Grace Eze" was redacted first, leaving "Chidi [PERSON-1]" in place of "Chidi Eze". | The story 2 test (two people named Eze) failed on the first run | `redact()` now replaces all full names first, then single name words. Regression test added in `tests/test_privacy.py`. |
+| 8 | The test helper that matched the stub's reply to a sample story used plain string replacement, so story 2 (where "Chidi" appears alone) did not match. The stub returned an empty reply. | Failing test output showed `{'arrest_date': None}` for story 2 | Helper now uses the same `redact()` as the app. |
+| 10 | The test for a case with no arrest date expected an empty deadline list. The rules engine correctly lists each applicable rule with status `unknown`. 1 failed. | Pytest output on the first run | Test now asserts that the rules are listed with status `unknown` and no deadline date. Re-run: 120 passed. |
+
+| | | | |
+
+## Testing summary
+
+| Part | How it was tested | Status |
+| --- | --- | --- |
+| Rules engine (deadlines) | Unit tests with known dates | |
+| Story and document extraction | 3+ sample stories and 1 sample document | |
+| Law explanations | Checked that every quoted section exists in `/laws` | |
+| Request drafting | Read each draft for wrong facts or invented law | |
+| Privacy (names to codes) | Checked that no name reaches the AI request | |
+
+## Sample data
+
+All people and cases in this project are made up. No real personal data was used in the code, demo, video or slides.
+
+## For the slide: three best examples
+
+Pick the three entries that best show directing, checking and fixing the agent.
+
+1. _[Prompt → test → fix]_
+2. _[Prompt → test → fix]_
+3. _[A mistake caught and corrected]_
+
+## Progress
+
+One line per task, added as work happens.
+
+| Time | Task | Status |
+| --- | --- | --- |
+| Fri 12:01 UTC | Task 1: project skeleton from README layout | worked |
+| Fri 12:02 UTC | Task 2: rules engine for legal deadlines (24 tests passing) | worked |
+| Fri 12:12 UTC | Task 3: SQLite Case model and sample seed (32 tests passing) | worked |
+| Fri 12:19 UTC | Task 4: ACJA 2015 text added to /laws; s.296 rule checked (still unverified) | worked |
+| Fri 12:24 UTC | Task 5: remaining s.296 steps added as chained rules (41 tests passing) | worked |
+| Fri 12:31 UTC | Task 6: ACJA rules from key-sections summary, with quotes (46 tests passing) | worked |
+| Fri 12:41 UTC | Task 7: privacy first, names to codes (62 tests passing) | worked |
+| Fri 12:48 UTC | Task 8: POST /cases/extract with sample fallback (83 tests passing) | worked |
+| Fri 12:57 UTC | Task 9: YarnGPT voice, Listen and Record (108 tests passing; live test not run) | partly worked |
+| Fri 14:33 UTC | Task 10: The clock, POST /cases and GET /cases/{id}/clock, samples only (120 tests passing) | worked |

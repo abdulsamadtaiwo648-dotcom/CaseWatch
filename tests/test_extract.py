@@ -1,0 +1,199 @@
+"""Tests for POST /cases/extract. No network: the Gemini client is replaced with a stub.
+Every name and story here is made up."""
+
+import json
+from types import SimpleNamespace
+
+import pytest
+from fastapi.testclient import TestClient
+
+import app.ai as ai
+from app.main import app
+from app.privacy import find_names, make_codes, redact
+
+client = TestClient(app)
+
+
+def _samples():
+    with open(ai.SAMPLE_STORIES_PATH, encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+SAMPLES = _samples()
+SAMPLE_IDS = [s["id"] for s in SAMPLES]
+
+
+class StubModels:
+    """Stands in for client.models. Records each call and returns a canned reply."""
+
+    def __init__(self, reply_text=None, reply_for=None):
+        self.calls = []
+        self.reply_text = reply_text
+        self.reply_for = reply_for  # callable: contents -> reply text
+
+    def generate_content(self, model, contents, config):
+        self.calls.append({"model": model, "contents": contents, "config": config})
+        text = self.reply_for(contents) if self.reply_for else self.reply_text
+        return SimpleNamespace(text=text)
+
+
+class StubClient:
+    def __init__(self, models):
+        self.models = models
+
+
+def _reply_with_expected_fields(contents):
+    """Pretend the model read the story correctly: return that story's expected fields."""
+    for sample in SAMPLES:
+        # Find the sample whose story (redacted exactly as the app redacts it) is in the payload.
+        redacted = redact(sample["story"], make_codes(sample["names"]))
+        if redacted in contents:
+            return json.dumps(sample["sample_extraction"])
+    return json.dumps({})
+
+
+@pytest.fixture
+def no_key(monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+
+
+@pytest.fixture
+def with_key(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key-not-real")
+    monkeypatch.setenv("GEMINI_MODEL", "test-model")
+
+
+def _use_stub(monkeypatch, models):
+    monkeypatch.setattr(ai, "_make_client", lambda api_key: StubClient(models))
+
+
+# --- the sample stories themselves ----------------------------------------
+
+def test_three_sample_stories_and_one_is_pidgin():
+    assert len(SAMPLES) == 3
+    assert sum(1 for s in SAMPLES if s["language"] == "Pidgin") == 1
+
+
+def test_sample_stories_contain_no_names_outside_their_own_names_list():
+    # Each story must name its people, so the privacy layer can redact them.
+    for sample in SAMPLES:
+        assert sample["names"], sample["id"]
+        for name in sample["names"]:
+            assert name in sample["story"] or name.split()[0] in sample["story"], sample["id"]
+
+
+# --- without a key: labelled sample, nothing sent -------------------------
+
+@pytest.mark.parametrize("index", range(3), ids=SAMPLE_IDS)
+def test_no_key_returns_labelled_sample_for_each_sample_story(no_key, index):
+    sample = SAMPLES[index]
+    response = client.post("/cases/extract", json={"story": sample["story"], "names": sample["names"]})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["source"] == "sample"
+    assert body["label"].startswith("SAMPLE RESPONSE: no GEMINI_API_KEY is set")
+    assert body["fields"] == sample["sample_extraction"]
+    assert body["notice"] == "This is guidance, not legal advice."
+
+
+def test_no_key_and_unknown_story_returns_empty_labelled_fields(no_key):
+    response = client.post("/cases/extract", json={"story": "Something unrelated happened on a Monday."})
+    body = response.json()
+    assert body["source"] == "sample"
+    assert "not one of the sample stories" in body["label"]
+    assert all(value is None for value in body["fields"].values())
+
+
+def test_no_key_makes_no_network_call(no_key, monkeypatch):
+    def fail(*args, **kwargs):
+        raise AssertionError("client must not be built without a key")
+
+    monkeypatch.setattr(ai, "_make_client", fail)
+    response = client.post("/cases/extract", json={"story": SAMPLES[0]["story"], "names": SAMPLES[0]["names"]})
+    assert response.status_code == 200
+
+
+# --- with a key: stub model, check what would be sent -----------------------
+
+@pytest.mark.parametrize("index", range(3), ids=SAMPLE_IDS)
+def test_with_key_returns_fields_read_from_each_sample_story(with_key, monkeypatch, index):
+    models = StubModels(reply_for=_reply_with_expected_fields)
+    _use_stub(monkeypatch, models)
+    sample = SAMPLES[index]
+    response = client.post("/cases/extract", json={"story": sample["story"], "names": sample["names"]})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["source"] == "gemini"
+    assert body["label"] is None
+    assert body["fields"] == sample["sample_extraction"]
+    assert body["warnings"] == []
+
+
+@pytest.mark.parametrize("index", range(3), ids=SAMPLE_IDS)
+def test_no_name_from_a_sample_story_reaches_gemini(with_key, monkeypatch, index):
+    models = StubModels(reply_for=_reply_with_expected_fields)
+    _use_stub(monkeypatch, models)
+    sample = SAMPLES[index]
+    client.post("/cases/extract", json={"story": sample["story"], "names": sample["names"]})
+    [call] = models.calls
+    payload = call["contents"]
+    assert find_names(payload, make_codes(sample["names"])) == []
+    for name in sample["names"]:
+        for part in name.split():
+            assert part not in payload, (sample["id"], part)
+    assert "[PERSON-1]" in payload
+
+
+def test_pidgin_story_is_sent_with_its_names_replaced(with_key, monkeypatch):
+    models = StubModels(reply_for=_reply_with_expected_fields)
+    _use_stub(monkeypatch, models)
+    pidgin = next(s for s in SAMPLES if s["language"] == "Pidgin")
+    client.post("/cases/extract", json={"story": pidgin["story"], "names": pidgin["names"]})
+    payload = models.calls[0]["contents"]
+    assert "pikin" in payload  # the Pidgin wording is kept
+    assert "Kunle" not in payload and "Ayodele" not in payload
+
+
+def test_bad_date_from_model_is_left_empty_with_a_warning(with_key, monkeypatch):
+    reply = json.dumps({"arrest_date": "3rd March", "place_held": "Oyo Road Police Station",
+                        "charge": None, "remand_order_date": None, "court_appearance_date": None})
+    _use_stub(monkeypatch, StubModels(reply_text=reply))
+    body = client.post("/cases/extract", json={"story": "A story."}).json()
+    assert body["fields"]["arrest_date"] is None
+    assert body["fields"]["place_held"] == "Oyo Road Police Station"
+    assert any("arrest_date" in w for w in body["warnings"])
+
+
+def test_invalid_json_from_model_gives_502(with_key, monkeypatch):
+    _use_stub(monkeypatch, StubModels(reply_text="not json at all"))
+    response = client.post("/cases/extract", json={"story": "A story."})
+    assert response.status_code == 502
+
+
+def test_non_object_json_from_model_gives_502(with_key, monkeypatch):
+    _use_stub(monkeypatch, StubModels(reply_text="[1, 2, 3]"))
+    response = client.post("/cases/extract", json={"story": "A story."})
+    assert response.status_code == 502
+
+
+def test_key_without_model_gives_503(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key-not-real")
+    monkeypatch.delenv("GEMINI_MODEL", raising=False)
+    _use_stub(monkeypatch, StubModels(reply_text="{}"))
+    response = client.post("/cases/extract", json={"story": "A story."})
+    assert response.status_code == 503
+
+
+def test_names_come_back_in_the_fields(with_key, monkeypatch):
+    # If the model echoes a code in a text field, the helper sees the name again.
+    reply = json.dumps({"arrest_date": None, "place_held": None, "charge": "[PERSON-1] charged",
+                        "remand_order_date": None, "court_appearance_date": None})
+    _use_stub(monkeypatch, StubModels(reply_text=reply))
+    body = client.post("/cases/extract", json={"story": "Tunde Ayodele charged.", "names": ["Tunde Ayodele"]}).json()
+    assert body["fields"]["charge"] == "Tunde Ayodele charged"
+
+
+# --- request validation -----------------------------------------------------
+
+def test_empty_story_is_rejected(no_key):
+    assert client.post("/cases/extract", json={"story": ""}).status_code == 422

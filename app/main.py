@@ -1,0 +1,168 @@
+"""FastAPI app and routes."""
+
+from datetime import date
+from typing import Literal, Optional
+
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from app import ai, models, rules, voice
+
+app = FastAPI(title="CaseWatch")
+
+MAX_AUDIO_BYTES = 10 * 1024 * 1024  # a short clip; the YarnGPT limit is 64 MiB and 600 seconds
+
+
+class ExtractRequest(BaseModel):
+    story: str = Field(min_length=1, max_length=8000, description="The family's account, in English or Pidgin")
+    names: list[str] = Field(
+        default_factory=list,
+        max_length=20,
+        description="Names of people in the story. They are replaced with codes before anything is sent to the AI.",
+    )
+
+
+class ListenRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=5000)
+    target_language: Literal["yo", "ha", "ig", "pcm"]
+
+
+@app.post("/cases/extract")
+def extract_case(body: ExtractRequest) -> dict:
+    """Turn a family's story into case fields: arrest date, place held, charge, remand and court dates."""
+    try:
+        return ai.extract_case_fields(body.story, body.names)
+    except ai.AIConfigError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except ai.ExtractionError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+# --- cases: save a confirmed case and read its clock ------------------------
+# Only made-up sample cases may be stored during the hackathon (CLAUDE.md).
+
+class CaseIn(BaseModel):
+    case_code: str = Field(min_length=1, max_length=40)
+    custody_status: Literal["custody", "bail"]
+    arrest_date: Optional[date] = None
+    court_appearance_date: Optional[date] = None
+    remand_order_date: Optional[date] = None
+    remand_review_date: Optional[date] = None
+    is_sample: Literal[True] = Field(default=True, description="Must be true: only sample cases are stored")
+
+
+def _case_json(case: models.Case) -> dict:
+    return {
+        "id": case.id,
+        "case_code": case.case_code,
+        "custody_status": case.custody_status,
+        "arrest_date": case.arrest_date.isoformat() if case.arrest_date else None,
+        "court_appearance_date": case.court_appearance_date.isoformat() if case.court_appearance_date else None,
+        "remand_order_date": case.remand_order_date.isoformat() if case.remand_order_date else None,
+        "remand_review_date": case.remand_review_date.isoformat() if case.remand_review_date else None,
+        "is_sample": case.is_sample,
+    }
+
+
+def _open_db():
+    conn = models.connect(models.DB_PATH)
+    models.init_db(conn)
+    return conn
+
+
+@app.post("/cases", status_code=201)
+def create_case(body: CaseIn) -> dict:
+    """Save a confirmed sample case. 409 if its case_code is already stored."""
+    conn = _open_db()
+    try:
+        case = models.Case(**body.model_dump())
+        if not models.insert_case(conn, case):
+            raise HTTPException(status_code=409, detail="a case with this case_code already exists")
+        return _case_json(models.get_case(conn, body.case_code))
+    finally:
+        conn.close()
+
+
+@app.get("/cases/{case_id}/clock")
+def case_clock(case_id: int, today: Optional[date] = None) -> dict:
+    """Each deadline from the rules engine for this case, with status and days overdue.
+    `today` defaults to the server's date; pass ?today=YYYY-MM-DD to fix it."""
+    conn = _open_db()
+    try:
+        case = models.get_case_by_id(conn, case_id)
+    finally:
+        conn.close()
+    if case is None:
+        raise HTTPException(status_code=404, detail="case not found")
+    check_day = today or date.today()
+    try:
+        results = rules.evaluate(case.facts(), check_day)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {
+        "case_id": case.id,
+        "today": check_day.isoformat(),
+        "deadlines": [
+            {
+                "rule_id": r.rule_id,
+                "title": r.title,
+                "source": r.source,
+                "verified": r.verified,
+                "status": r.status,
+                "deadline_date": r.deadline_date.isoformat() if r.deadline_date else None,
+                "completed_on": r.completed_on.isoformat() if r.completed_on else None,
+                "days_left": r.days_left,
+                "days_overdue": rules.days_overdue(r),
+            }
+            for r in results
+        ],
+        "notice": "This is guidance, not legal advice.",
+    }
+
+
+# --- voice (YarnGPT). The key never leaves the server. ---------------------
+
+@app.get("/voice/status")
+def voice_status() -> dict:
+    """Tells the page whether to show the voice buttons. Returns no key and no key details."""
+    return {"enabled": voice.voice_enabled()}
+
+
+@app.post("/voice/tts")
+def voice_tts(body: ListenRequest) -> dict:
+    """Listen: mint a stream ticket for the text. The page plays stream_url."""
+    if not voice.voice_enabled():
+        raise HTTPException(status_code=503, detail="voice is not set up on this server")
+    try:
+        return voice.prepare_tts(body.text, body.target_language)
+    except voice.VoiceError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
+
+
+@app.post("/voice/transcribe")
+def voice_transcribe(file: UploadFile = File(...), names: list[str] = Form(default=[])) -> dict:
+    """Record: transcribe the clip, then read the transcript into case fields (names removed first)."""
+    if not voice.voice_enabled():
+        raise HTTPException(status_code=503, detail="voice is not set up on this server")
+    audio = file.file.read(MAX_AUDIO_BYTES + 1)
+    if len(audio) > MAX_AUDIO_BYTES:
+        raise HTTPException(status_code=413, detail="recording is too large; keep it under 10 MB")
+    if not audio:
+        raise HTTPException(status_code=422, detail="the recording is empty")
+    try:
+        result = voice.transcribe(audio, file.filename or "recording.webm", file.content_type or "audio/webm")
+    except voice.VoiceError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
+    transcript = result["transcript"]
+    try:
+        extraction = ai.extract_case_fields(transcript, names[:20]) if transcript.strip() else None
+    except ai.AIConfigError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except ai.ExtractionError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return {"transcript": transcript, "extraction": extraction, "credits_charged": result["credits_charged"]}
+
+
+# The page itself. Mounted last so the API routes above take priority.
+app.mount("/", StaticFiles(directory="static", html=True), name="static")

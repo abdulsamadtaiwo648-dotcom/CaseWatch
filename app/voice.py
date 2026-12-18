@@ -1,0 +1,153 @@
+"""YarnGPT voice: text-to-speech (Listen) and speech-to-text (Record).
+
+The API key stays on the server. It is read from YARNGPT_API_KEY (.env) and is
+never returned to the page. Docs: https://yarngpt.ai/api-docs
+
+Every YarnGPT call spends real credits. Tests use a fake transport and never reach the network.
+"""
+
+from __future__ import annotations
+
+import os
+import time
+import uuid
+from typing import Optional
+
+import httpx
+from dotenv import load_dotenv
+
+load_dotenv()
+
+BASE_URL = "https://api.yarngpt.ai"
+TTS_LANGUAGES = ("yo", "ha", "ig", "pcm")
+_SLEEP = time.sleep  # module-level so tests can replace it
+POLL_START_SECONDS = 1.0
+POLL_MAX_SECONDS = 5.0
+
+
+class VoiceError(RuntimeError):
+    """A YarnGPT call failed. `status` is the HTTP status the page should see."""
+
+    def __init__(self, message: str, status: int = 502):
+        super().__init__(message)
+        self.status = status
+
+
+def api_key() -> Optional[str]:
+    key = os.getenv("YARNGPT_API_KEY", "").strip()
+    return key or None
+
+
+def voice_enabled() -> bool:
+    """True only when a key is set. The page hides the voice buttons when this is False."""
+    return api_key() is not None
+
+
+def _require_key() -> str:
+    key = api_key()
+    if key is None:
+        raise VoiceError("voice is not set up on this server (YARNGPT_API_KEY is not set)", status=503)
+    return key
+
+
+def _client() -> httpx.Client:
+    return httpx.Client(base_url=BASE_URL, timeout=30.0)
+
+
+def _error_from(response: httpx.Response) -> VoiceError:
+    """Turn a non-success reply into a readable error. Never includes the key."""
+    code, message = None, None
+    try:
+        body = response.json()
+        err = body.get("error", body) if isinstance(body, dict) else {}
+        if isinstance(err, dict):
+            code = err.get("code")
+            message = err.get("message")
+    except ValueError:
+        pass
+    text = message or f"YarnGPT returned HTTP {response.status_code}"
+    if code:
+        text = f"{text} ({code})"
+    status = response.status_code if response.status_code in (401, 402, 403, 404, 409, 422, 429) else 502
+    return VoiceError(text, status=status)
+
+
+def prepare_tts(text: str, target_language: str, client: Optional[httpx.Client] = None) -> dict:
+    """Mint a streaming ticket for Listen. The page plays `stream_url` in an audio element."""
+    key = _require_key()
+    if target_language not in TTS_LANGUAGES:
+        raise VoiceError(f"target_language must be one of {', '.join(TTS_LANGUAGES)}", status=422)
+    owns = client is None
+    client = client or _client()
+    try:
+        response = client.post(
+            "/api/v1/tts/prepare",
+            headers={"Authorization": f"Bearer {key}"},
+            json={"text": text, "target_language": target_language, "output_format": "mp3"},
+        )
+        if response.status_code not in (200, 201, 202):
+            raise _error_from(response)
+        body = response.json()
+    finally:
+        if owns:
+            client.close()
+    return {
+        "ticket": body.get("ticket"),
+        "stream_url": BASE_URL + body["stream_url"],
+        "expires_in": body.get("expires_in"),
+        "target_language": body.get("target_language"),
+        "warnings": body.get("warnings", []),
+    }
+
+
+def transcribe(
+    audio: bytes,
+    filename: str,
+    content_type: str,
+    target_language: Optional[str] = None,
+    client: Optional[httpx.Client] = None,
+    max_wait_seconds: float = 120.0,
+) -> dict:
+    """Upload a recording, poll until the transcript is ready, and return it.
+
+    Each upload gets a fresh Idempotency-Key, so a second recording is never
+    mistaken for a replay of the first.
+    """
+    key = _require_key()
+    auth = {"Authorization": f"Bearer {key}"}
+    owns = client is None
+    client = client or _client()
+    try:
+        idempotency_key = uuid.uuid4().hex  # 32 characters, no colon
+        response = client.post(
+            "/api/v1/asr",
+            headers={**auth, "Idempotency-Key": idempotency_key},
+            files={"file": (filename, audio, content_type)},
+            data={"target_language": target_language} if target_language else {},
+        )
+        if response.status_code != 202:
+            raise _error_from(response)
+        job_id = response.json()["job_id"]
+
+        waited, delay = 0.0, POLL_START_SECONDS
+        while True:
+            response = client.get(f"/api/v1/asr/{job_id}", headers=auth)
+            if response.status_code != 200:
+                raise _error_from(response)
+            body = response.json()
+            if body.get("status") == "completed":
+                return {
+                    "job_id": job_id,
+                    "transcript": body.get("transcript") or "",
+                    "credits_charged": body.get("credits_charged"),
+                }
+            if body.get("status") == "failed":
+                raise VoiceError(body.get("error_message") or "transcription failed", status=502)
+            if waited >= max_wait_seconds:
+                raise VoiceError("transcription is still running; please try again in a moment", status=504)
+            (_SLEEP)(delay)
+            waited += delay
+            delay = min(delay * 1.5, POLL_MAX_SECONDS)
+    finally:
+        if owns:
+            client.close()
