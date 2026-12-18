@@ -5,7 +5,7 @@ python-multipart
 pydantic
 python-dotenv
 google-genai
+httpx
 
 # Tests
 pytest
-httpx

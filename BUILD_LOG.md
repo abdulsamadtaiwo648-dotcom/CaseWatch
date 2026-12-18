@@ -228,6 +228,30 @@ Task 5: Read the family's story
 
 ---
 
+### Task 9: Optional voice with YarnGPT (Listen and Record)
+
+**Time:** Fri 12:57 UTC
+
+**Prompt I gave the agent:**
+
+```
+Add optional voice using the YarnGPT API (docs in docs/yarngpt-api.txt). 1) A Listen button on the explanation screen that uses POST /api/v1/tts/prepare with target_language (yo, ha, ig or pcm) and plays the stream. 2) A Record option on Start a case that uploads audio to POST /api/v1/asr with a fresh Idempotency-Key, polls GET /api/v1/asr/{job_id}, then sends the transcript through privacy.py and the existing extract endpoint. Key in .env as YARNGPT_API_KEY, server-side only. If the key is missing, hide the voice buttons. Test with one short clip to save credits.
+```
+
+(`docs/yarngpt-api.txt` was not in the repo. The user sent the docs URL https://yarngpt.ai/api-docs instead, which was fetched.)
+
+**What the agent produced:** `app/voice.py`: `prepare_tts()` (POST /api/v1/tts/prepare, returns an absolute stream URL), `transcribe()` (POST /api/v1/asr with a fresh 32-character hex Idempotency-Key per upload, then polls with backoff from 1 s to 5 s, with a 120 s limit). The key is read from `YARNGPT_API_KEY` and never returned. `app/main.py`: `GET /voice/status`, `POST /voice/tts`, `POST /voice/transcribe` (10 MB limit; the transcript goes through `extract_case_fields()`, which applies privacy.py). `static/index.html`: a minimal page with Start a case (Record, Read the account) and an explanation panel (Listen). The voice buttons stay hidden until `/voice/status` reports a key. `requirements.txt`: httpx moved to runtime. `.env.example`: `YARNGPT_API_KEY`. `tests/test_voice.py`: 22 tests, with httpx.MockTransport in place of YarnGPT.
+
+**How I tested it:** `.venv/bin/python -m pytest -q`: **108 passed in 0.75s** (22 new). No live YarnGPT call was made: no key is available in this session, and the live test would spend credits. The page was not opened in a browser.
+
+**Result:** partly worked. Server side and mocked tests pass. Live test not run.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -282,3 +306,4 @@ One line per task, added as work happens.
 | Fri 12:31 UTC | Task 6: ACJA rules from key-sections summary, with quotes (46 tests passing) | worked |
 | Fri 12:41 UTC | Task 7: privacy first, names to codes (62 tests passing) | worked |
 | Fri 12:48 UTC | Task 8: POST /cases/extract with sample fallback (83 tests passing) | worked |
+| Fri 12:57 UTC | Task 9: YarnGPT voice, Listen and Record (108 tests passing; live test not run) | partly worked |

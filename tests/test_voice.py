@@ -1,0 +1,261 @@
+"""Tests for the YarnGPT voice routes. No network: httpx.MockTransport stands in for api.yarngpt.ai.
+Each call here would spend credits on the real service, so none is made. Every story is made up."""
+
+import json
+import re
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+import app.ai as ai
+import app.voice as voice
+from app.main import app
+
+client = TestClient(app)
+KEY = "yarn-test-key-123"
+PIDGIN_STORY = (
+    "My pikin, Kunle Ayodele, dem arrest am for 10 May 2026 for market for Ilorin. "
+    "Police carry am go Ilorin Division station, dem say na stealing of generator dem charge am. "
+    "Magistrate remand am for 13 May 2026, and next court date na 27 May 2026."
+)
+
+
+class FakeYarn:
+    """Records requests and answers like the YarnGPT routes the app uses."""
+
+    def __init__(self, poll_replies=None, upload_status=202, prepare_status=200):
+        self.requests = []
+        self.poll_replies = list(poll_replies or [{"status": "completed", "transcript": PIDGIN_STORY}])
+        self.upload_status = upload_status
+        self.prepare_status = prepare_status
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        path = request.url.path
+        if request.method == "POST" and path == "/api/v1/tts/prepare":
+            if self.prepare_status != 200:
+                return httpx.Response(self.prepare_status, json={"error": {"code": "QUOTA_EXCEEDED", "message": "Not enough credits"}})
+            return httpx.Response(200, json={
+                "ticket": "ticket-abc", "stream_url": "/api/v1/tts/stream/ticket-abc",
+                "expires_in": 300, "target_language": "yo", "warnings": [],
+            })
+        if request.method == "POST" and path == "/api/v1/asr":
+            if self.upload_status != 202:
+                return httpx.Response(self.upload_status, json={"error": {"code": "QUOTA_EXCEEDED", "message": "Not enough credits"}})
+            return httpx.Response(202, json={"job_id": "job-1", "status": "queued", "credits_reserved": 1})
+        if request.method == "GET" and path == "/api/v1/asr/job-1":
+            reply = self.poll_replies.pop(0) if len(self.poll_replies) > 1 else self.poll_replies[0]
+            return httpx.Response(200, json=reply)
+        return httpx.Response(404, json={"error": {"code": "JOB_NOT_FOUND", "message": "not found"}})
+
+    def transport_client(self):
+        return httpx.Client(base_url=voice.BASE_URL, transport=httpx.MockTransport(self.handler))
+
+
+@pytest.fixture
+def key_set(monkeypatch):
+    monkeypatch.setenv("YARNGPT_API_KEY", KEY)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)  # extraction falls back to the labelled sample
+
+
+@pytest.fixture
+def no_key(monkeypatch):
+    monkeypatch.delenv("YARNGPT_API_KEY", raising=False)
+
+
+@pytest.fixture
+def fake(monkeypatch, key_set):
+    fake = FakeYarn()
+    monkeypatch.setattr(voice, "_client", fake.transport_client)
+    sleeps = []
+    monkeypatch.setattr(voice, "_SLEEP", lambda seconds: sleeps.append(seconds))
+    fake.sleeps = sleeps
+    return fake
+
+
+def _upload(name="clip.webm"):
+    return {"file": (name, b"\x1a\x45\xdf\xa3fake-webm-bytes", "audio/webm")}
+
+
+# --- without a key: voice is off -----------------------------------------
+
+def test_status_is_off_without_a_key(no_key):
+    assert client.get("/voice/status").json() == {"enabled": False}
+
+
+def test_listen_and_record_refuse_without_a_key(no_key):
+    assert client.post("/voice/tts", json={"text": "Hello", "target_language": "pcm"}).status_code == 503
+    assert client.post("/voice/transcribe", files=_upload()).status_code == 503
+
+
+def test_no_request_is_made_without_a_key(no_key, monkeypatch):
+    def fail():
+        raise AssertionError("no YarnGPT call without a key")
+
+    monkeypatch.setattr(voice, "_client", fail)
+    client.post("/voice/tts", json={"text": "Hello", "target_language": "pcm"})
+    client.post("/voice/transcribe", files=_upload())
+
+
+# --- the key stays on the server -----------------------------------------
+
+def test_status_is_on_with_a_key_and_reveals_no_key(key_set):
+    body = client.get("/voice/status").text
+    assert json.loads(body) == {"enabled": True}
+    assert KEY not in body
+
+
+def test_key_is_never_in_a_response_even_on_error(key_set, monkeypatch):
+    fake = FakeYarn(prepare_status=402)
+    monkeypatch.setattr(voice, "_client", fake.transport_client)
+    response = client.post("/voice/tts", json={"text": "Hello", "target_language": "pcm"})
+    assert response.status_code == 402
+    assert "Not enough credits" in response.json()["detail"]
+    assert KEY not in response.text
+
+
+# --- Listen: POST /api/v1/tts/prepare ------------------------------------
+
+def test_listen_mints_a_ticket_and_returns_an_absolute_stream_url(fake):
+    response = client.post("/voice/tts", json={"text": "Your case has a court date.", "target_language": "yo"})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["stream_url"] == "https://api.yarngpt.ai/api/v1/tts/stream/ticket-abc"
+    assert body["ticket"] == "ticket-abc"
+    [req] = fake.requests
+    assert req.headers["authorization"] == f"Bearer {KEY}"
+    sent = json.loads(req.content)
+    assert sent["target_language"] == "yo"
+    assert sent["text"] == "Your case has a court date."
+
+
+@pytest.mark.parametrize("language", ["yo", "ha", "ig", "pcm"])
+def test_listen_accepts_the_four_languages(fake, language):
+    assert client.post("/voice/tts", json={"text": "Hi", "target_language": language}).status_code == 200
+
+
+def test_listen_rejects_other_languages(fake):
+    assert client.post("/voice/tts", json={"text": "Hi", "target_language": "fr"}).status_code == 422
+    assert fake.requests == []
+
+
+def test_listen_rejects_empty_text(fake):
+    assert client.post("/voice/tts", json={"text": "", "target_language": "pcm"}).status_code == 422
+
+
+# --- Record: POST /api/v1/asr, poll, then extract --------------------------
+
+def test_transcribe_polls_until_completed_then_returns_transcript(fake):
+    fake.poll_replies = [
+        {"status": "queued", "percentage": 0},
+        {"status": "processing", "percentage": 0},
+        {"status": "completed", "transcript": PIDGIN_STORY, "credits_charged": 1},
+    ]
+    result = voice.transcribe(b"audio", "clip.webm", "audio/webm")
+    assert result["transcript"] == PIDGIN_STORY
+    assert result["credits_charged"] == 1
+    gets = [r for r in fake.requests if r.method == "GET"]
+    assert len(gets) == 3
+
+
+def test_polling_backs_off_and_stops_at_five_seconds(fake):
+    fake.poll_replies = [{"status": "processing"}] * 6 + [{"status": "completed", "transcript": "x"}]
+    voice.transcribe(b"audio", "clip.webm", "audio/webm")
+    assert fake.sleeps[0] == 1.0
+    assert max(fake.sleeps) <= 5.0
+    assert fake.sleeps == sorted(fake.sleeps)
+
+
+def test_each_upload_gets_a_fresh_idempotency_key(fake):
+    voice.transcribe(b"one", "a.webm", "audio/webm")
+    voice.transcribe(b"two", "b.webm", "audio/webm")
+    keys = [r.headers["idempotency-key"] for r in fake.requests if r.method == "POST"]
+    assert len(keys) == 2 and keys[0] != keys[1]
+    for key in keys:
+        assert re.fullmatch(r"[0-9a-f]{32}", key), key  # 1–64 characters, no colon
+
+
+def test_upload_is_multipart_with_the_file_part(fake):
+    voice.transcribe(b"audio-bytes", "clip.webm", "audio/webm")
+    upload = next(r for r in fake.requests if r.method == "POST")
+    assert upload.headers["content-type"].startswith("multipart/form-data")
+    assert b'name="file"' in upload.content and b"audio-bytes" in upload.content
+
+
+def test_failed_job_gives_502_with_its_message(fake):
+    fake.poll_replies = [{"status": "failed", "error_message": "Audio could not be decoded",
+                          "error_code": "INVALID_INPUT", "audio_available": True}]
+    with pytest.raises(voice.VoiceError) as exc:
+        voice.transcribe(b"audio", "clip.webm", "audio/webm")
+    assert exc.value.status == 502
+    assert "Audio could not be decoded" in str(exc.value)
+
+
+def test_still_running_after_the_wait_gives_504(fake):
+    fake.poll_replies = [{"status": "processing"}]
+    with pytest.raises(voice.VoiceError) as exc:
+        voice.transcribe(b"audio", "clip.webm", "audio/webm", max_wait_seconds=3.0)
+    assert exc.value.status == 504
+
+
+def test_out_of_credits_on_upload_is_reported(fake, monkeypatch):
+    fake.upload_status = 402
+    monkeypatch.setattr(voice, "_client", fake.transport_client)
+    with pytest.raises(voice.VoiceError) as exc:
+        voice.transcribe(b"audio", "clip.webm", "audio/webm")
+    assert exc.value.status == 402
+    assert KEY not in str(exc.value)
+
+
+# --- Record end to end: transcript -> privacy -> extract -------------------
+
+def test_record_route_reads_the_transcript_into_case_fields(fake):
+    """One short clip (stubbed here, so no credits are spent). The transcript is the
+    Pidgin sample story; the extraction must match that story's sample fields."""
+    response = client.post(
+        "/voice/transcribe",
+        files=_upload(),
+        data={"names": ["Kunle Ayodele"]},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["transcript"] == PIDGIN_STORY
+    assert body["extraction"]["source"] == "sample"  # no GEMINI_API_KEY in tests
+    with open(ai.SAMPLE_STORIES_PATH, encoding="utf-8") as handle:
+        expected = next(s for s in json.load(handle) if s["language"] == "Pidgin")["sample_extraction"]
+    assert body["extraction"]["fields"] == expected
+
+
+def test_record_route_does_not_leak_the_key_or_names_to_the_page(fake):
+    body = client.post("/voice/transcribe", files=_upload(), data={"names": ["Kunle Ayodele"]}).text
+    assert KEY not in body
+
+
+def test_record_route_refuses_an_oversized_recording(fake):
+    big = b"x" * (10 * 1024 * 1024 + 1)
+    response = client.post("/voice/transcribe", files={"file": ("big.webm", big, "audio/webm")})
+    assert response.status_code == 413
+    assert fake.requests == []  # nothing was uploaded
+
+
+def test_record_route_refuses_an_empty_recording(fake):
+    response = client.post("/voice/transcribe", files={"file": ("empty.webm", b"", "audio/webm")})
+    assert response.status_code == 422
+
+
+def test_no_speech_in_the_recording_returns_no_extraction(fake):
+    fake.poll_replies = [{"status": "completed", "transcript": ""}]
+    body = client.post("/voice/transcribe", files=_upload()).json()
+    assert body["transcript"] == ""
+    assert body["extraction"] is None
+
+
+# --- the page -----------------------------------------------------------
+
+def test_page_has_voice_buttons_hidden_until_status_says_enabled(no_key):
+    html = client.get("/").text
+    assert 'id="record"' in html and 'id="listen"' in html
+    assert 'class="voice"' in html and "hidden" in html
+    assert "/voice/status" in html
+    assert KEY not in html
