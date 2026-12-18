@@ -160,3 +160,10 @@ def evaluate(facts: dict, today: date, rules: Optional[list[dict]] = None) -> li
             resolved[rule["id"]] = result.deadline_date
         results.append(result)
     return results
+
+
+def days_overdue(result: DeadlineResult) -> int:
+    """Whole days since a deadline passed without being met. 0 for every other status."""
+    if result.status == PASSED and result.days_left is not None:
+        return -result.days_left
+    return 0

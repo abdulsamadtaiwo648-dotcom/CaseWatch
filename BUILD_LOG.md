@@ -252,6 +252,32 @@ Add optional voice using the YarnGPT API (docs in docs/yarngpt-api.txt). 1) A Li
 
 ---
 
+### Task 10: The clock (POST /cases and GET /cases/{id}/clock)
+
+**Time:** Fri 14:33 UTC
+
+**Prompt I gave the agent:**
+
+```
+The clock
+
+"Next task: Add POST /cases to save a confirmed case, and GET /cases/{id}/clock that returns each deadline from the rules engine with status and days overdue."
+```
+
+Decision given before the build: store sample cases only (`is_sample` must be true; anything else gets a 422).
+
+**What the agent produced:** `app/main.py`: `POST /cases` (201 on save, 409 on a duplicate `case_code`, 422 for `is_sample: false`, bad dates or an unknown custody status) and `GET /cases/{id}/clock` (404 for an unknown id; `?today=YYYY-MM-DD` optional, defaults to the server date). Each deadline shows status, deadline date, `days_left` and `days_overdue`. `app/rules.py`: `days_overdue()`. `app/models.py`: `get_case_by_id()`. `tests/test_cases_api.py`: 16 new tests on a temporary database.
+
+**How I tested it:** `python -m pytest -q`: first run **119 passed, 1 failed** (a test expected an empty list for a case with no arrest date; the rules engine correctly returns each applicable rule with status `unknown`). Test corrected, re-run: **120 passed in 0.91s**. No live Gemini call was made.
+
+**Result:** worked.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -267,6 +293,7 @@ The judges want to see that I checked the agent's work. Record each real mistake
 | 7 | Before the first run, two tests were wrong: a muddled restore assertion, and a guard test that expected a raise where redaction was actually correct. | Re-reading the test file before running it | Restore test checks full names come back and no codes remain. Guard test now breaks redaction on purpose with monkeypatch to prove the guard raises. |
 | 8 | **Privacy bug in task 7's `redact()`:** names were replaced one at a time, so a shared surname was replaced inside another person's full name. "Grace Eze" was redacted first, leaving "Chidi [PERSON-1]" in place of "Chidi Eze". | The story 2 test (two people named Eze) failed on the first run | `redact()` now replaces all full names first, then single name words. Regression test added in `tests/test_privacy.py`. |
 | 8 | The test helper that matched the stub's reply to a sample story used plain string replacement, so story 2 (where "Chidi" appears alone) did not match. The stub returned an empty reply. | Failing test output showed `{'arrest_date': None}` for story 2 | Helper now uses the same `redact()` as the app. |
+| 10 | The test for a case with no arrest date expected an empty deadline list. The rules engine correctly lists each applicable rule with status `unknown`. 1 failed. | Pytest output on the first run | Test now asserts that the rules are listed with status `unknown` and no deadline date. Re-run: 120 passed. |
 
 | | | | |
 
@@ -307,3 +334,4 @@ One line per task, added as work happens.
 | Fri 12:41 UTC | Task 7: privacy first, names to codes (62 tests passing) | worked |
 | Fri 12:48 UTC | Task 8: POST /cases/extract with sample fallback (83 tests passing) | worked |
 | Fri 12:57 UTC | Task 9: YarnGPT voice, Listen and Record (108 tests passing; live test not run) | partly worked |
+| Fri 14:33 UTC | Task 10: The clock, POST /cases and GET /cases/{id}/clock, samples only (120 tests passing) | worked |

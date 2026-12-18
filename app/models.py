@@ -114,6 +114,11 @@ def get_case(conn: sqlite3.Connection, case_code: str) -> Optional[Case]:
     return _row_to_case(row) if row else None
 
 
+def get_case_by_id(conn: sqlite3.Connection, case_id: int) -> Optional[Case]:
+    row = conn.execute("SELECT * FROM cases WHERE id = ?", (case_id,)).fetchone()
+    return _row_to_case(row) if row else None
+
+
 def list_cases(conn: sqlite3.Connection) -> list[Case]:
     rows = conn.execute("SELECT * FROM cases ORDER BY case_code").fetchall()
     return [_row_to_case(row) for row in rows]
