@@ -451,6 +451,32 @@ Done when: you can go from a typed story to a finished draft on your phone's bro
 
 ---
 
+### Decision: React frontend (planned, not built)
+
+**Time:** Fri 15:31 UTC
+
+**Prompt I gave the agent:**
+
+```
+Update CLAUDE.md and README.md: the frontend is now React (Vite) in /frontend, talking to the FastAPI backend. Log this decision in BUILD_LOG.md.
+```
+
+**Follow-up from the user:** "Record the decision", after the agent found that `/frontend` did not exist in the repository.
+
+**The decision:** the frontend moves to React with Vite, in `/frontend`, talking to the FastAPI backend.
+
+**Status:** planned, not built. The repository has no `/frontend` folder when this is written. The plain HTML/CSS/JS frontend in `static/` is what runs today, and it stays in place until a React version replaces it.
+
+**What the agent changed:** `CLAUDE.md` (stack line) and `README.md` (tech stack line and the project tree) now say the React frontend is decided but not built, and that `static/` is the current frontend. No application code changed.
+
+**How I tested it:** not applicable; documentation only. `python -m pytest -q` was not re-run for this change.
+
+**Result:** decision recorded; code not started.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -510,6 +536,7 @@ One line per task, added as work happens.
 | Fri 12:48 UTC | Task 8: POST /cases/extract with sample fallback (83 tests passing) | worked |
 | Fri 12:57 UTC | Task 9: YarnGPT voice, Listen and Record (108 tests passing; live test not run) | partly worked |
 | Fri 14:33 UTC | Task 10: The clock, POST /cases and GET /cases/{id}/clock, samples only (120 tests passing) | worked |
+| Fri 15:31 UTC | Decision: React (Vite) frontend in /frontend, planned; docs updated, not built | decided |
 | Fri 15:28 UTC | Task 15: typed story to finished draft on a phone-sized browser, live Gemini (159 tests passing; two bugs fixed) | worked |
 | Fri 15:06 UTC | Task 14: mobile frontend, four screens, relation stored, samples-only saving (156 tests passing; browser check at 390px) | worked |
 | Fri 15:02 UTC | Task 12b: live draft check, Gemini gemini-3.5-flash-lite, one call (found missing ACJA scope note, fixed in Task 13) | worked |

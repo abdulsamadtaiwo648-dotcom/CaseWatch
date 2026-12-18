@@ -76,7 +76,7 @@ Law texts used by the AI are stored in `/laws` as plain text, with their sources
 - **Backend:** Python, FastAPI
 - **Database:** SQLite
 - **AI:** Google Gemini API (text and document reading)
-- **Frontend:** HTML, CSS and JavaScript, mobile-first
+- **Frontend:** HTML, CSS and JavaScript, mobile-first, in `static/` (current). Planned: React with Vite in `/frontend`, calling the FastAPI backend. Not built yet.
 
 ## Project structure
 
@@ -91,7 +91,8 @@ casewatch/
 ├── laws/                # Law texts the AI may quote
 │   └── SOURCES.md
 ├── rules.json           # Legal deadlines
-├── static/              # Frontend
+├── static/              # Frontend that runs today (plain HTML/CSS/JS)
+├── frontend/            # Planned: React (Vite) frontend; not built yet
 ├── data/sample_cases.json
 ├── tests/
 ├── BUILD_LOG.md         # How the AI agent was directed and checked
