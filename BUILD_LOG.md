@@ -278,6 +278,32 @@ Decision given before the build: store sample cases only (`is_sample` must be tr
 
 ---
 
+### Task 11: Explain the law (GET /cases/{id}/deadlines/{rule}/explain)
+
+**Time:** Fri 14:49 UTC
+
+**Prompt I gave the agent:**
+
+```
+Explain the law
+
+"Next task: Add GET /cases/{id}/deadlines/{rule}/explain. Gemini explains the deadline in plain English using only text from /laws, quotes the section, and ends with 'This is guidance, not legal advice.' If the law text isn't in /laws, say so instead of answering."
+```
+
+Plan approved before the build: "Go ahead".
+
+**What the agent produced:** `app/explain.py`: finds each rule's quote word for word in `laws/acja-2015-ocr.txt` (whitespace ignored). If the source is not in `/laws` (the Constitution s.35 rules), or the quote is not found, it returns a reason and makes no AI call. With a key, Gemini gets the verbatim quote, the section, and the deadline and status already worked out by the rules engine. The reply must name the section, and the server adds the notice to the end. Without a key, the response is a labelled sample that shows the quote only. `app/main.py`: the route, with 404 for an unknown case or a rule that does not apply, 503 if the model is missing, and 502 for an unusable reply. `tests/test_explain.py`: 22 tests with a stubbed Gemini.
+
+**How I tested it:** `python -m pytest -q`: first run **133 passed, 1 failed**. The failure was a test of the extension rule (`acja_s296_2_extension`) through the endpoint. That rule needs a `still_on_remand` fact, which `Case.facts()` never supplies, so the endpoint correctly returned 404. The test now calls `explain_rule` directly. Re-run: **134 passed in 1.05s**. No live Gemini call was made.
+
+**Result:** worked.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -293,6 +319,7 @@ The judges want to see that I checked the agent's work. Record each real mistake
 | 7 | Before the first run, two tests were wrong: a muddled restore assertion, and a guard test that expected a raise where redaction was actually correct. | Re-reading the test file before running it | Restore test checks full names come back and no codes remain. Guard test now breaks redaction on purpose with monkeypatch to prove the guard raises. |
 | 8 | **Privacy bug in task 7's `redact()`:** names were replaced one at a time, so a shared surname was replaced inside another person's full name. "Grace Eze" was redacted first, leaving "Chidi [PERSON-1]" in place of "Chidi Eze". | The story 2 test (two people named Eze) failed on the first run | `redact()` now replaces all full names first, then single name words. Regression test added in `tests/test_privacy.py`. |
 | 8 | The test helper that matched the stub's reply to a sample story used plain string replacement, so story 2 (where "Chidi" appears alone) did not match. The stub returned an empty reply. | Failing test output showed `{'arrest_date': None}` for story 2 | Helper now uses the same `redact()` as the app. |
+| 11 | The test for the extension rule (`acja_s296_2_extension`) called the endpoint with a plain case. That rule needs `still_on_remand`, which no stored case supplies, so the endpoint returned 404 and the test failed. | Pytest output on the first run | The test calls `explain_rule` directly with a made-up result for that rule. Re-run: 134 passed. The missing `still_on_remand` fact is a gap, not fixed here. |
 | 10 | The test for a case with no arrest date expected an empty deadline list. The rules engine correctly lists each applicable rule with status `unknown`. 1 failed. | Pytest output on the first run | Test now asserts that the rules are listed with status `unknown` and no deadline date. Re-run: 120 passed. |
 
 | | | | |
@@ -335,3 +362,4 @@ One line per task, added as work happens.
 | Fri 12:48 UTC | Task 8: POST /cases/extract with sample fallback (83 tests passing) | worked |
 | Fri 12:57 UTC | Task 9: YarnGPT voice, Listen and Record (108 tests passing; live test not run) | partly worked |
 | Fri 14:33 UTC | Task 10: The clock, POST /cases and GET /cases/{id}/clock, samples only (120 tests passing) | worked |
+| Fri 14:49 UTC | Task 11: Explain the law, GET /cases/{id}/deadlines/{rule}/explain, quotes checked against /laws (134 tests passing; live Gemini not run) | worked |

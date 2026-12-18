@@ -7,7 +7,7 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from app import ai, models, rules, voice
+from app import ai, explain, models, rules, voice
 
 app = FastAPI(title="CaseWatch")
 
@@ -119,6 +119,37 @@ def case_clock(case_id: int, today: Optional[date] = None) -> dict:
         ],
         "notice": "This is guidance, not legal advice.",
     }
+
+
+@app.get("/cases/{case_id}/deadlines/{rule_id}/explain")
+def explain_deadline(case_id: int, rule_id: str, today: Optional[date] = None) -> dict:
+    """Plain-English explanation of one deadline, quoting only text from /laws.
+    If the law text is not in /laws, say so instead of answering."""
+    conn = _open_db()
+    try:
+        case = models.get_case_by_id(conn, case_id)
+    finally:
+        conn.close()
+    if case is None:
+        raise HTTPException(status_code=404, detail="case not found")
+
+    rule = next((r for r in rules.load_rules() if r["id"] == rule_id), None)
+    check_day = today or date.today()
+    try:
+        results = rules.evaluate(case.facts(), check_day)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    result = next((r for r in results if r.rule_id == rule_id), None)
+    if rule is None or result is None:
+        raise HTTPException(status_code=404, detail="this deadline does not apply to this case")
+
+    try:
+        body = explain.explain_rule(rule, result, check_day)
+    except ai.AIConfigError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except explain.ExplainError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return {"case_id": case.id, "today": check_day.isoformat(), **body}
 
 
 # --- voice (YarnGPT). The key never leaves the server. ---------------------
