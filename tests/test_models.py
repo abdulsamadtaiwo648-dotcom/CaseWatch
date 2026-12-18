@@ -42,7 +42,14 @@ def test_duplicate_case_code_is_ignored(conn):
 
 
 def test_custody_status_must_be_custody_or_bail(conn):
-    with pytest.raises(sqlite3.IntegrityError):
+    # SQLite raises sqlite3.IntegrityError; Postgres raises a psycopg error. Both are database errors.
+    errors = [sqlite3.IntegrityError]
+    try:
+        import psycopg
+        errors.append(psycopg.Error)
+    except ImportError:
+        pass
+    with pytest.raises(tuple(errors)):
         conn.execute(
             "INSERT INTO cases (case_code, custody_status) VALUES ('SAMPLE-BAD', 'released')"
         )

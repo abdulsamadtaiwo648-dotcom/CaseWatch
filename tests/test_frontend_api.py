@@ -1,3 +1,4 @@
+import os
 """Tests for the helper relation on cases, the database migration, and the served screens.
 Every name, code and date here is made up."""
 
@@ -47,6 +48,8 @@ def test_every_relation_on_the_form_is_accepted():
         assert response.status_code == 201, relation
 
 
+@pytest.mark.skipif(bool(os.getenv("POSTGRES_URL") or os.getenv("DATABASE_URL")),
+                    reason="builds an old SQLite file; the SQLite path is tested without POSTGRES_URL")
 def test_database_made_before_the_column_is_migrated(temp_db):
     old = sqlite3.connect(temp_db)
     old.executescript(

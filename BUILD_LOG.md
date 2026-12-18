@@ -742,6 +742,41 @@ Test the full flow on a phone-sized screen after deploying.
 
 ---
 
+### Task 30: Postgres storage for the case database (Vercel Postgres)
+
+**Time:** Fri 22:40 UTC
+
+**Prompt I gave the agent:**
+
+```
+vercel
+```
+
+(The user had asked whether the database must be hosted separately. The answer given was that Vercel Postgres or Turso, which are hosted outside the function, keep cases between requests. The user chose Vercel.)
+
+**What the agent produced:**
+- `app/models.py`: when `POSTGRES_URL` (set by Vercel Postgres) or `DATABASE_URL` is set, the same storage code uses Postgres. Without it, SQLite is used, as before. A small wrapper turns the `?` and `:name` placeholders into Postgres form and runs the schema statement by statement. SQL that works in both (`ON CONFLICT ... DO NOTHING`, `RETURNING id`) is used.
+- `requirements.txt`: `psycopg[binary]`.
+- `tests/conftest.py`: when Postgres is used, each test starts with empty tables.
+- `tests/test_models.py`: the custody-status test accepts either database's error. Two tests that build an old SQLite file are skipped on Postgres (the SQLite path is still tested without `POSTGRES_URL`).
+
+**Set up on Vercel (by the user, not done by the agent):** in the Vercel project, open Storage, create a Postgres database, and connect it to the project. Vercel adds `POSTGRES_URL` to the project's environment variables. Then redeploy.
+
+**How it was tested:**
+- `python -m pytest -q` on SQLite: **183 passed**.
+- `POSTGRES_URL=... python -m pytest -q` against a local PostgreSQL 16 server: **181 passed, 2 skipped** (the two SQLite-only migration tests).
+- Persistence: a case saved through the API (`KW-0001`), then the server stopped and started again, then `GET /cases` returned the case. This is the behaviour that was missing on Vercel.
+
+**Not tested:** the deployed Vercel database itself (it does not exist yet), and an old-schema migration on Postgres (the SQLite migration tests are skipped there). The local test database was created in this sandbox and is not part of the project.
+
+**Result:** worked locally against PostgreSQL 16. Needs the Vercel Postgres database to be created and connected, then a redeploy.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none saved to the repository_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -802,6 +837,7 @@ One line per task, added as work happens.
 | Fri 12:57 UTC | Task 9: YarnGPT voice, Listen and Record (108 tests passing; live test not run) | partly worked |
 | Fri 14:33 UTC | Task 10: The clock, POST /cases and GET /cases/{id}/clock, samples only (120 tests passing) | worked |
 | Fri 22:18 UTC | Task 29: case codes KW-NNNN (bug 5); full flow at 360px run locally (183 Python, 16 frontend tests passing); not yet run on Vercel | partly worked |
+| Fri 22:40 UTC | Task 30: Postgres storage (POSTGRES_URL); 183 SQLite and 181 (+2 skipped) Postgres tests passing; case survives a restart locally; Vercel Postgres still to be created | worked (needs Vercel database) |
 | Fri 20:42 UTC | Task 19: backend serves the React build at / (175 Python tests passing; checked in browser on port 8000) | worked |
 | Fri 20:22 UTC | Task 18: typed story on the TypeScript pages with the live Gemini key; fixed direct links and reloads (175 Python, 14 frontend tests passing) | worked (names gap open) |
 | Fri 20:11 UTC | Task 17: TypeScript frontend from the Figma Make design, every backend route connected (175 Python, 14 frontend tests passing; browser check at 360px in sample mode) | worked |
