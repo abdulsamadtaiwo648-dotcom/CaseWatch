@@ -7,9 +7,13 @@
       "source": "Constitution of the Federal Republic of Nigeria 1999, s.35(4)(a)",
       "verified": false,
       "note": "UNVERIFIED. Two months from arrest for a person in custody, written from memory of s.35(4)(a). Not yet checked against the law text.",
-      "applies_when": {"custody_status": "custody"},
+      "applies_when": {
+        "custody_status": "custody"
+      },
       "anchor": "arrest_date",
-      "deadline": {"months": 2},
+      "deadline": {
+        "months": 2
+      },
       "completed_by": "court_appearance_date"
     },
     {
@@ -18,9 +22,13 @@
       "source": "Constitution of the Federal Republic of Nigeria 1999, s.35(4)(b)",
       "verified": false,
       "note": "UNVERIFIED. Three months from arrest for a person released on bail, written from memory of s.35(4)(b). Not yet checked against the law text.",
-      "applies_when": {"custody_status": "bail"},
+      "applies_when": {
+        "custody_status": "bail"
+      },
       "anchor": "arrest_date",
-      "deadline": {"months": 3},
+      "deadline": {
+        "months": 3
+      },
       "completed_by": "court_appearance_date"
     },
     {
@@ -29,12 +37,18 @@
       "source": "Administration of Criminal Justice Act 2015, s.15(2) (federal courts and FCT)",
       "verified": false,
       "note": "UNVERIFIED. 48 hours is stored as 2 days, so the check is at day level and only approximate. 'arrest_recorded_date' is the date the arrest was entered in the record. No record date in the facts gives 'passed' once the deadline has gone, which may mean the family does not know rather than that the record is missing.",
-      "applies_when": {"arrest_date": "*"},
+      "applies_when": {
+        "arrest_date": "*"
+      },
       "anchor": "arrest_date",
-      "deadline": {"days": 2},
+      "deadline": {
+        "days": 2
+      },
       "completed_by": "arrest_recorded_date",
       "quote": "The process of recording in subsection (1) of this section shall be concluded within a reasonable time of the arrest of the suspect, but not exceeding 48 hours.",
-      "quote_source": "laws/acja-2015-key-sections.md, Section 15(2), PDF page 19 (OCR; check against the PDF)"
+      "quote_source": "laws/acja-2015-key-sections.md, Section 15(2), PDF page 19 (OCR; check against the PDF)",
+      "if_not_recorded": "unknown",
+      "unknown_message": "Ask the police station"
     },
     {
       "id": "acja_s30_1_police_bail",
@@ -42,9 +56,14 @@
       "source": "Administration of Criminal Justice Act 2015, s.30(1) (federal courts and FCT)",
       "verified": false,
       "note": "UNVERIFIED. Applies only when the offence is not punishable with death; the family must set capital_offence to false. 24 hours is stored as 1 day, so the check is at day level and only approximate. Met when the suspect is taken to court or released on police bail.",
-      "applies_when": {"arrest_date": "*", "capital_offence": false},
+      "applies_when": {
+        "arrest_date": "*",
+        "capital_offence": false
+      },
       "anchor": "arrest_date",
-      "deadline": {"days": 1},
+      "deadline": {
+        "days": 1
+      },
       "completed_by": "police_bail_or_court_date",
       "quote": "Where a suspect has been taken into police custody without a warrant for an offence other than an offence punishable with death, an officer in charge of a police station shall inquire into the case and release the suspect arrested on bail subject to subsection (2) of this section, and where it will not be practicable to bring the suspect before a court having jurisdiction with respect to the offence alleged, within 24 hours after the arrest.",
       "quote_source": "laws/acja-2015-key-sections.md, Section 30(1), PDF page 24 (OCR; check against the PDF)"
@@ -55,9 +74,13 @@
       "source": "Administration of Criminal Justice Act 2015, s.296(1) (federal courts and FCT; Kwara's ACJL 2018 needs its own check)",
       "verified": false,
       "note": "UNVERIFIED. The 14-day limit matches s.296(1) in the OCR text in /laws, but the OCR has not been checked against the original PDF, and ACJA does not apply in Kwara state courts. Confirm the Kwara ACJL equivalent before relying on this. 'Remand review date' means the date the court extended the remand or the person was brought back before it.",
-      "applies_when": {"remand_order_date": "*"},
+      "applies_when": {
+        "remand_order_date": "*"
+      },
       "anchor": "remand_order_date",
-      "deadline": {"days": 14},
+      "deadline": {
+        "days": 14
+      },
       "completed_by": "remand_review_date",
       "quote": "Where an order of remand of the suspect is made pursuant to section 293 of this Act, the order shall be for a period not exceeding 14 days in the first instance, and the case shall be returnable within the same period.",
       "quote_source": "laws/acja-2015-key-sections.md, Section 296(1), PDF page 141 (OCR; check against the PDF)"
@@ -68,9 +91,15 @@
       "source": "Administration of Criminal Justice Act 2015, s.296(2) (federal courts and FCT)",
       "verified": false,
       "note": "UNVERIFIED. Starts when the first remand order ends. Applies only while the suspect is still on remand. Wording matches the OCR text in /laws, but the OCR is not checked against the PDF.",
-      "applies_when": {"still_on_remand": true},
-      "anchor": {"rule": "acja_s296_remand_14_days"},
-      "deadline": {"days": 14},
+      "applies_when": {
+        "still_on_remand": true
+      },
+      "anchor": {
+        "rule": "acja_s296_remand_14_days"
+      },
+      "deadline": {
+        "days": 14
+      },
       "completed_by": "second_review_date",
       "quote": "Where, on application in writing, good cause is shown why there should be an extension of the remand period, the court may make an order for further remand of the suspect for a period not exceeding 14 days and make the proceedings returnable within the same period.",
       "quote_source": "laws/acja-2015-key-sections.md, Section 296(2), PDF page 141 (OCR; check against the PDF)"
@@ -81,9 +110,17 @@
       "source": "Administration of Criminal Justice Act 2015, s.296(4) (federal courts and FCT)",
       "verified": false,
       "note": "UNVERIFIED. Used when the remand was not extended. The 14-day period runs from the end of the first order. The hearing notice goes to the custodial authority (police, AG or other authority).",
-      "applies_when": {"still_on_remand": true, "remand_extended": false, "arraignment_date": null},
-      "anchor": {"rule": "acja_s296_remand_14_days"},
-      "deadline": {"days": 14},
+      "applies_when": {
+        "still_on_remand": true,
+        "remand_extended": false,
+        "arraignment_date": null
+      },
+      "anchor": {
+        "rule": "acja_s296_remand_14_days"
+      },
+      "deadline": {
+        "days": 14
+      },
       "completed_by": "show_cause_hearing_date",
       "quote": "At the expiration of the remand order made pursuant to subsection (1) or (2) of this section, and where the suspect is still remanded with his trial having not commenced, or charge having not been filed at the relevant court having jurisdiction, the court shall issue a hearing notice on [the Inspector-General of Police, the Commissioner of Police, the Attorney-General, or any relevant authority in whose custody the suspect is], and adjourn the matter within a period not exceeding 14 days of the expiration of the period of remand order … to inquire as to the position of the case and … to show cause why the suspect remanded should not be unconditionally released.",
       "quote_source": "laws/acja-2015-key-sections.md, Section 296(4), PDF page 142 (OCR; check against the PDF)"
@@ -94,9 +131,17 @@
       "source": "Administration of Criminal Justice Act 2015, s.296(4) (federal courts and FCT)",
       "verified": false,
       "note": "UNVERIFIED. Used when the remand was extended under s.296(2). The 14-day period runs from the end of the extended order.",
-      "applies_when": {"still_on_remand": true, "remand_extended": true, "arraignment_date": null},
-      "anchor": {"rule": "acja_s296_2_extension"},
-      "deadline": {"days": 14},
+      "applies_when": {
+        "still_on_remand": true,
+        "remand_extended": true,
+        "arraignment_date": null
+      },
+      "anchor": {
+        "rule": "acja_s296_2_extension"
+      },
+      "deadline": {
+        "days": 14
+      },
       "completed_by": "show_cause_hearing_date",
       "quote": "At the expiration of the remand order made pursuant to subsection (1) or (2) of this section, and where the suspect is still remanded with his trial having not commenced, or charge having not been filed at the relevant court having jurisdiction, the court shall issue a hearing notice on [the Inspector-General of Police, the Commissioner of Police, the Attorney-General, or any relevant authority in whose custody the suspect is], and adjourn the matter within a period not exceeding 14 days of the expiration of the period of remand order … to inquire as to the position of the case and … to show cause why the suspect remanded should not be unconditionally released.",
       "quote_source": "laws/acja-2015-key-sections.md, Section 296(4), PDF page 142 (OCR; check against the PDF)"
@@ -107,9 +152,13 @@
       "source": "Administration of Criminal Justice Act 2015, s.296(5) (federal courts and FCT)",
       "verified": false,
       "note": "UNVERIFIED. Runs from the show-cause hearing date, not from the hearing-notice deadline. Applies after the show-cause hearing whether the remand was extended or not, provided the suspect is still on remand. 'show_cause_hearing_date' must be recorded in the facts before this rule can give a date.",
-      "applies_when": {"still_on_remand": true},
+      "applies_when": {
+        "still_on_remand": true
+      },
       "anchor": "show_cause_hearing_date",
-      "deadline": {"days": 14},
+      "deadline": {
+        "days": 14
+      },
       "completed_by": "arraignment_date",
       "quote": "Where [they] show good cause … the court: (a) may extend the remand of the suspect for a final period not exceeding 14 days for the suspect to be arraigned for trial before an appropriate court …",
       "quote_source": "laws/acja-2015-key-sections.md, Section 296(5), PDF page 142 (OCR; check against the PDF)"
@@ -120,9 +169,16 @@
       "source": "Administration of Criminal Justice Act 2015, s.296(6) (federal courts and FCT)",
       "verified": false,
       "note": "UNVERIFIED. The deadline is the end of the final extension, and release is due immediately after it. The 0-day offset is the code's way of saying 'at that date'. Applies only if the suspect has not been arraigned.",
-      "applies_when": {"still_on_remand": true, "arraignment_date": null},
-      "anchor": {"rule": "acja_s296_5_final_extension"},
-      "deadline": {"days": 0},
+      "applies_when": {
+        "still_on_remand": true,
+        "arraignment_date": null
+      },
+      "anchor": {
+        "rule": "acja_s296_5_final_extension"
+      },
+      "deadline": {
+        "days": 0
+      },
       "completed_by": "release_date",
       "quote": "Where a good cause is not shown for the continued remand of the suspect pursuant to subsection (4) of this section, or where the suspect is still on remand custody after the expiration of the extended period under subsection (5), the court shall, with or without an application to that effect, discharge the suspect and the suspect shall be immediately released from custody.",
       "quote_source": "laws/acja-2015-key-sections.md, Section 296(6), PDF page 142–143 (OCR; check against the PDF)"

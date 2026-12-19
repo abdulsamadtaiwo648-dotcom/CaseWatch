@@ -83,9 +83,9 @@ export function buildMilestones(kase: SavedCase, clock: Clock | null, t: Transla
       return { index, title, period, summary, status: "Not started", ruleId: null, dateLine: "", detail: missingReason(index, kase, t) };
     }
 
-    // Arrest recorded: with no record date, the engine says "passed". The screen says Unknown instead,
-    // because the rules note says the family may simply not know. The engine itself is unchanged.
-    if (index === 0 && found.status === "passed" && !kase.arrest_recorded_date) {
+    // The engine says "unknown", with a message, when a date the family may not know is missing
+    // (the arrest record). The screen shows that message instead of a date count.
+    if (found.status === "unknown" && found.message) {
       return {
         index, title, period, summary, status: "Unknown", ruleId: found.rule_id,
         dateLine: t("dateline", { date: formatDate(found.deadline_date, t) }),

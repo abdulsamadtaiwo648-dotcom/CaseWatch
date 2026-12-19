@@ -323,10 +323,12 @@ def test_s15_arrest_record_met_within_two_days():
     assert results["acja_s15_2_arrest_recorded"].status == MET
 
 
-def test_s15_arrest_record_passed_when_no_record_date_after_two_days():
+def test_s15_arrest_record_unknown_when_no_record_date_after_two_days():
+    # The family may not be able to know the record date, so this is unknown, not passed.
     facts = {"arrest_date": "2026-03-01"}
-    results = by_rule(evaluate(facts, today=date(2026, 3, 4)))
-    assert results["acja_s15_2_arrest_recorded"].status == PASSED
+    result = by_rule(evaluate(facts, today=date(2026, 3, 4)))["acja_s15_2_arrest_recorded"]
+    assert result.status == UNKNOWN
+    assert result.message == "Ask the police station"
 
 
 def test_s30_police_bail_only_applies_to_non_capital_offences():

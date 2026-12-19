@@ -87,12 +87,13 @@ def test_clock_lists_deadlines_with_status_and_days_overdue():
     assert data["today"] == "2026-03-10"
     assert data["notice"] == "This is guidance, not legal advice."
 
-    # Arrest recorded within 48 hours: arrest 3 March, deadline 5 March, not met, so it passed 5 days ago.
+    # Arrest recorded within 48 hours: with no record date the family may not know it, so it is unknown.
     recorded = _deadline(data, "acja_s15_2_arrest_recorded")
-    assert recorded["status"] == "passed"
+    assert recorded["status"] == "unknown"
+    assert recorded["message"] == "Ask the police station"
     assert recorded["deadline_date"] == "2026-03-05"
     assert recorded["days_left"] == -5
-    assert recorded["days_overdue"] == 5
+    assert recorded["days_overdue"] == 0  # unknown is not counted as overdue
 
     # Court within 2 months of arrest (custody): due 3 May, still ahead on 10 March.
     court = _deadline(data, "const_s35_custody_court")

@@ -706,6 +706,9 @@ run ist on vercel
 
 ---
 
+### Task 26: "Arrest recorded" is unknown without a record date (fix for bug 2)
+
+**Time:** Fri 22:30 UTC
 ### Task 29: Case codes KW-NNNN (bug 5), and the full flow on a phone-sized screen
 
 **Time:** Fri 22:18 UTC
@@ -721,6 +724,23 @@ run ist on vercel
 **Prompt I gave the agent:**
 
 ```
+Rules with no completion date that a family can't know (like 'Arrest recorded' s.15(2)) should return status 'unknown' with the message 'Ask the police station', not 'passed'.
+
+fix
+```
+
+**What the agent produced:**
+- `rules.json`: the arrest-recorded rule has `"if_not_recorded": "unknown"` and `"unknown_message": "Ask the police station"`.
+- `app/rules.py`: a rule with that flag and no record date returns status `unknown` and a `message`. `DeadlineResult` has a `message` field.
+- `app/main.py`: each deadline in the clock response carries `message`.
+- `frontend/src`: the clock shows "Unknown: ask the police station" from that message. The screen-side override from Task 17 is removed, because the engine now decides.
+- Tests updated: the rule, the clock, the seeded cases, and the drafting tests.
+
+**A finding while doing this, not fixed:** the drafting tests needed a passed deadline. Only the arrest-recorded deadline had been used for drafts, and it is now unknown. Checking every rule's quote word for word against `laws/acja-2015-ocr.txt` (not just the first 60 characters, as the earlier check did) found that only the arrest-recorded quote matches. The police bail, remand, extension, show-cause, final extension and release quotes do not match. So no deadline can be drafted or explained for those steps until their quotes are checked against the PDF (the OCR text is garbled inside some sentences). The drafting tests now stub the law check for ACJA rules, to test the flow. The real refusal is still tested.
+
+**How it was tested:** `python -m pytest -q`: **178 passed**. `npx vitest run`: **16 passed**. `npx tsc --noEmit` and `npm run build`: pass.
+
+**Result:** worked for the bug (status `unknown`, message "Ask the police station"). Open: drafting and explanations for six ACJA steps need their quotes checked.
 Generate case codes like KW-0001.
 Test the full flow on a phone-sized screen after deploying.
 ```
@@ -1447,6 +1467,7 @@ One line per task, added as work happens.
 | Fri 12:48 UTC | Task 8: POST /cases/extract with sample fallback (83 tests passing) | worked |
 | Fri 12:57 UTC | Task 9: YarnGPT voice, Listen and Record (108 tests passing; live test not run) | partly worked |
 | Fri 14:33 UTC | Task 10: The clock, POST /cases and GET /cases/{id}/clock, samples only (120 tests passing) | worked |
+| Fri 22:30 UTC | Task 26: arrest recorded is unknown with the message 'Ask the police station' when no record date (bug 2); 6 of 7 ACJA quotes are not verbatim in /laws (178 Python, 16 frontend tests passing) | worked (quotes open) |
 | Fri 22:18 UTC | Task 29: case codes KW-NNNN (bug 5); full flow at 360px run locally (183 Python, 16 frontend tests passing); not yet run on Vercel | partly worked |
 | Fri 22:41 UTC | Task 30: Postgres storage (POSTGRES_URL); 183 SQLite and 181 (+2 skipped) Postgres tests passing; case survives a restart locally; Vercel Postgres still to be created | worked (needs Vercel database) |
 | Fri 22:02 UTC | Task 23: log of the work after Task 22 (PRs #3 to #8, the committed React build, Vercel fixes, default Gemini model); Vercel site working | worked |
