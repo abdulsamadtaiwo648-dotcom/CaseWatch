@@ -82,16 +82,28 @@ def _error_from(response: httpx.Response) -> VoiceError:
 VOICE_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
+# YarnGPT's voice list, kept for a while so each Listen click does not fetch it again.
+VOICE_CACHE_SECONDS = 3600
+_VOICE_CACHE: dict = {"voices": None, "at": 0.0}
+
+
 def list_voices(client: Optional[httpx.Client] = None) -> list[dict]:
     """The voices YarnGPT offers, as {id, name, default}. The key is used here and never returned.
 
     YarnGPT's list is not in its public docs, so this accepts a list or an object with a
-    `voices` list, and an item with `id` or `name`. Items without either are left out."""
+    `voices` list, and an item with `id` or `name`. Items without either are left out.
+    The list is cached for VOICE_CACHE_SECONDS."""
+    if _VOICE_CACHE["voices"] is not None and time.monotonic() - _VOICE_CACHE["at"] < VOICE_CACHE_SECONDS:
+        return list(_VOICE_CACHE["voices"])
     key = _require_key()
     owns = client is None
     client = client or _client()
     try:
-        response = client.get("/api/v1/voices", headers={"Authorization": f"Bearer {key}"})
+        try:
+            response = client.get("/api/v1/voices", headers={"Authorization": f"Bearer {key}"}, timeout=PREPARE_TIMEOUT_SECONDS)
+        except httpx.TimeoutException as exc:
+            logger.warning("YarnGPT /api/v1/voices timed out after %.0f seconds", PREPARE_TIMEOUT_SECONDS)
+            raise VoiceError("Voice took too long to answer. Try again in a moment.", status=504) from exc
         if response.status_code != 200:
             raise _error_from(response)
         body = response.json()
@@ -107,7 +119,17 @@ def list_voices(client: Optional[httpx.Client] = None) -> list[dict]:
         if not isinstance(voice_id, str) or not VOICE_ID_PATTERN.match(voice_id):
             continue
         voices.append({"id": voice_id, "name": item.get("name") or voice_id, "default": bool(item.get("default"))})
+    if voices:
+        _VOICE_CACHE.update(voices=list(voices), at=time.monotonic())
     return voices
+
+
+def default_voice(voices: list[dict]) -> str:
+    """The voice to use when the family chooses Default voice: the one marked default, else the first."""
+    if not voices:
+        raise VoiceError("no voices are available from YarnGPT right now", status=503)
+    marked = next((v for v in voices if v.get("default")), None)
+    return (marked or voices[0])["id"]
 
 
 def prepare_tts(text: str, target_language: str, voice_id: Optional[str] = None,
@@ -117,11 +139,12 @@ def prepare_tts(text: str, target_language: str, voice_id: Optional[str] = None,
     key = _require_key()
     if target_language not in TTS_LANGUAGES:
         raise VoiceError(f"target_language must be one of {', '.join(TTS_LANGUAGES)}", status=422)
-    if voice_id is not None and not VOICE_ID_PATTERN.match(voice_id):
+    if voice_id and not VOICE_ID_PATTERN.match(voice_id):
         raise VoiceError("voice must be a voice id from the list of voices", status=422)
-    payload = {"text": text, "target_language": target_language, "output_format": "mp3"}
-    if voice_id:
-        payload["voice"] = voice_id
+    if not voice_id:
+        # YarnGPT requires a voice on every request, even though its docs say it is optional.
+        voice_id = default_voice(list_voices())
+    payload = {"text": text, "target_language": target_language, "output_format": "mp3", "voice": voice_id}
     owns = client is None
     client = client or _client()
     try:
