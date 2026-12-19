@@ -1477,6 +1477,44 @@ The Listen button doesn't work on the live site. Check the /voice request in pro
 
 ---
 
+### Bug: YarnGPT requires a voice on every Listen request (found by calling the API directly)
+
+**Time:** Fri 07:00 UTC
+
+**Prompt I gave the agent:**
+
+```
+Listen fails on the live site: our /voice/tts returns 422 'request validation failed (INVALID_INPUT)' from YarnGPT, for every language. Found the Listen bug with a direct test. YarnGPT /tts/prepare returns 422 with details.errors: [{type: 'missing', loc: ['body','voice'], msg: 'Field required'}]. The voice field is required on the live API, even though the docs say it's optional. Fix: always send a voice. For 'Default voice', fetch GET /api/v1/voices and use the voice marked default: true. If none is marked, use the first voice in the list. Cache the list so we don't fetch it on every click. Update the mocked test so the body always includes voice. Deploy and test Listen on the live site. In BUILD_LOG.md, log that I found the cause by calling the API directly from PowerShell.
+```
+
+**How the cause was found:** the owner called YarnGPT's `/api/v1/tts/prepare` directly from PowerShell, with the key from the environment. The reply was `422` with `details.errors: [{type: 'missing', loc: ['body','voice'], msg: 'Field required'}]`. So the `voice` field is required on the live API, even though the public docs say it is optional. This is the cause of the `INVALID_INPUT` error on the live site.
+
+**What the agent produced:**
+- `app/voice.py`:
+  - Every request to `/tts/prepare` includes a `voice`. For Default voice, the voice marked `default: true` is used. If none is marked, the first voice in the list is used. If the list is empty, the answer is 503.
+  - The voice list from `GET /api/v1/voices` is cached for one hour, so each Listen click does not fetch it again.
+  - A timeout while fetching the list gives the same clear 504 as a prepare timeout, and it is logged.
+  - The voice ID check now accepts an empty voice as "not chosen".
+- `tests/test_voice.py` (YarnGPT mocked):
+  - The body always includes `voice`, and for Default voice it is the marked default (`umar` in the fake list).
+  - When no voice is marked, the first is used.
+  - The voice list is requested once across three clicks.
+  - The timeout tests serve the voice list too.
+  - The key and request checks look at the prepare request only.
+
+**Not done by the agent:** deploying and testing Listen on the live site. The agent cannot reach the live site or deploy. That check is for the owner after the PR is merged.
+
+**How it was tested:**
+- `python -m pytest -q` (SQLite): **314 passed**. Local PostgreSQL 16: **312 passed, 2 skipped**.
+- `npx vitest run`: **45 passed**. `npm run build`: passes.
+- All YarnGPT calls mocked. No real call was made.
+
+**Result:** the fix is tested with the mocked API. It is not yet shown to work on the live service.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -1579,3 +1617,4 @@ One line per task, added as work happens.
 | Fri 03:00 UTC | Complaint chat: anyone can describe a complaint; nothing stored; sourced offices (all unconfirmed); emergency 112 from the NCC; clock button for custody; letter drafts never sent (285 SQLite, 283 Postgres with 2 skipped, 45 frontend tests passing) | worked in tests; offices need confirming; browser check to do |
 | Fri 04:00 UTC | Live test story: extraction now gives arrest time, the first court date, still on remand, and remand extended; the next court date is never used as the first; the real story is not in the repo, a made-up fixture is (300 SQLite, 298 Postgres with 2 skipped, 45 frontend passing) | worked in tests; live model not yet checked |
 | Fri 05:00 UTC | Listen: timeout gives a clear 504; failures log status and code, never the key; the page shows 'Voice isn't available right now' (314 SQLite, 312 Postgres with 2 skipped, 45 frontend passing; YarnGPT mocked) | worked in tests; live cause not yet seen |
+| Fri 07:00 UTC | Listen: always send a voice (default: marked default, else first); cache the voice list for an hour; cause found by calling YarnGPT directly from PowerShell (314 SQLite, 312 Postgres with 2 skipped, 45 frontend passing; YarnGPT mocked) | worked in tests; live test by the owner still to do |
