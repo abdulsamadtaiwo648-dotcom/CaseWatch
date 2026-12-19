@@ -52,6 +52,7 @@ export default function ConfirmScreen({ details, setDetails, notFound, extractio
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [pin, setPin] = useState("");
+  const [saved, setSaved] = useState<SavedCase | null>(null); // shown once, so the family can write the code and PIN down
   const pinOk = /^\d{4,6}$/.test(pin);
 
   function set<K extends keyof Details>(key: K, value: Details[K]) {
@@ -87,12 +88,30 @@ export default function ConfirmScreen({ details, setDetails, notFound, extractio
       is_sample: true,
     };
     try {
-      onSaved(await createCase(body));
+      setSaved(await createCase(body));
     } catch (err) {
       setError((err as Error).message);
     } finally {
       setSaving(false);
     }
+  }
+
+  if (saved) {
+    return (
+      <>
+        <StepBar step={2} names={STEP_NAMES} />
+        <section className={`${card} p-4 sm:p-7`} aria-labelledby="saved-title">
+          <h1 id="saved-title" tabIndex={-1} className="text-[28px] leading-[1.22] font-bold tracking-[-.035em] outline-none lg:text-[32px]">Write these down</h1>
+          <p className="mt-3 text-base">Case code: <strong className="text-lg">{saved.case_code}</strong></p>
+          <p className="mt-2 text-base">PIN: <strong className="text-lg">{pin}</strong></p>
+          <div className="mt-4 rounded-xl border border-[#ead097] bg-[#fff6e2] p-4 text-base">
+            Together, the code and PIN open this case on another phone. The PIN is not stored in a form we can show again, and we cannot recover a lost PIN.
+            If you lose both the code and the PIN, this case cannot be opened on a new phone.
+          </div>
+          <button type="button" className={`${primary} mt-5`} onClick={() => onSaved(saved)}>I have written them down</button>
+        </section>
+      </>
+    );
   }
 
   return (

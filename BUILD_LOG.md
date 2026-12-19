@@ -1131,6 +1131,30 @@ This entry covers the first two parts. The search for a lost device is not built
 
 ---
 
+### Forgotten code or PIN: show them once, and say what happens if both are lost
+
+**Time:** Fri 00:45 UTC
+
+**Prompt I gave the agent:**
+
+```
+for te sms leave it as demo for te forget pin do it and for te private key make it srare able
+```
+
+**What the agent produced:**
+- `frontend/src/screens/ConfirmScreen.tsx`: after saving, a "Write these down" screen shows the case code and the PIN once, with a note that a lost PIN cannot be recovered and that losing both means the case cannot be opened on a new phone. The family continues with "I have written them down".
+- `frontend/src/screens/CasesScreen.tsx`: the open-a-case form has a "Forgot the code or the PIN?" note.
+- SMS recovery: left as a demo, as asked. No phone number is stored and no SMS is sent. Nothing was built for it.
+- Private key: not changed in this entry. Making it secure needs changes to how every request is signed and checked. A plan was given, and it waits for approval.
+
+**How it was tested:** `npx tsc --noEmit`: no errors. `npx vitest run`: **27 passed**. `npm run build`: passes. Not checked in a browser.
+
+**Result:** worked in tests (frontend only). No server change in this entry.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -1220,3 +1244,4 @@ One line per task, added as work happens.
 | Fri 23:05 UTC | Task 28: place of arrest kept apart from place held (bug 4); sample story tested (183 Python, 16 frontend tests passing; live check OK) | worked |
 | Thu 23:20 UTC | Bugs 3, 5 and 6: Lagos date to Gemini and in the clock; Clinic workspace only for lawyer or NGO (206 SQLite, 204 Postgres with 2 skipped, 20 frontend tests passing) | worked (Bug 2 still open; no browser check) |
 | Fri 00:30 UTC | Day phrases become dates in code (yesterday, last week Monday, this week Monday); place of arrest and place held are saved; merged PR #13, Lagos-date and device branches (253 SQLite, 251 Postgres with 2 skipped, 27 frontend tests passing) | worked in tests; lost-device search not built |
+| Fri 00:45 UTC | Forgotten code or PIN: shown once after saving, and a note on the open form; SMS left as demo; private key plan given (27 frontend tests passing) | worked in tests (frontend only) |

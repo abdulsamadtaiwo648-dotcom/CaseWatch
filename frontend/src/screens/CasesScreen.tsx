@@ -105,7 +105,10 @@ export default function CasesScreen({ onOpen, onStart }: Props) {
       )}
       <form onSubmit={openOnThisDevice} className="mt-6 rounded-xl border border-line p-4" aria-labelledby="open-title">
         <h2 id="open-title" className="text-lg font-bold">Open a case saved on another phone</h2>
-        <p className="mt-1 text-sm text-muted">Enter the case code and the PIN that were set when it was saved.</p>
+        <p className="mt-1 text-sm text-muted">Enter the case code and the PIN that were written down when the case was saved.</p>
+        <p className="mt-2 rounded-lg bg-[#fff6e2] p-3 text-sm">
+          <strong>Forgot the code or the PIN?</strong> They were shown once, when the case was saved, so check the paper where they were written. If both are lost, this case cannot be opened on a new phone.
+        </p>
         <label htmlFor="open-code" className="mt-3 mb-1.5 block text-base font-semibold">Case code</label>
         <input id="open-code" value={openCode} onChange={(e) => setOpenCode(e.target.value)} placeholder="KW-0001"
           autoComplete="off" className={`${field} min-w-0`} />
