@@ -63,6 +63,18 @@
       }
     },
     {
+      "source": "/alarms",
+      "destination": {
+        "service": "app"
+      }
+    },
+    {
+      "source": "/alarms/(.*)",
+      "destination": {
+        "service": "app"
+      }
+    },
+    {
       "source": "/(.*)",
       "destination": {
         "service": "frontend"

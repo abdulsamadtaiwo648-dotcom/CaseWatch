@@ -280,3 +280,32 @@ def find_arrest_day(story: str, today: date) -> Optional[tuple[str, date]]:
                 return match.group(0), found
     return None
 
+
+# --- deadlines that are coming up: within 48 hours, counted from 00:00 Lagos time on the deadline date ---
+# A deadline date is taken to start at 00:00 (Africa/Lagos). The alarm counts the hours from now to that moment.
+COMING_UP_HOURS = 48
+
+
+def deadline_instant(deadline: date) -> datetime:
+    """The moment a deadline date counts from: 00:00 on that day, Africa/Lagos time."""
+    return datetime(deadline.year, deadline.month, deadline.day, tzinfo=NIGERIA)
+
+
+def hours_until(result: DeadlineResult, now: datetime) -> Optional[float]:
+    """Hours from `now` until the deadline moment. Negative once it has passed. None if no date is known."""
+    if result.deadline_date is None:
+        return None
+    return (deadline_instant(result.deadline_date) - now.astimezone(NIGERIA)).total_seconds() / 3600
+
+
+def coming_up(results: list[DeadlineResult], now: datetime) -> list[tuple[DeadlineResult, float]]:
+    """The deadlines that are not yet reached and fall within COMING_UP_HOURS, soonest first.
+    Met, unknown and passed deadlines are never coming up."""
+    found = []
+    for r in results:
+        if r.status in (MET, MET_LATE, UNKNOWN):
+            continue
+        hours = hours_until(r, now)
+        if hours is not None and 0 < hours <= COMING_UP_HOURS:
+            found.append((r, hours))
+    return sorted(found, key=lambda pair: pair[1])

@@ -8,6 +8,7 @@ import { LAW } from "./law";
 import { ACTION } from "./action";
 import { CASES } from "./cases";
 import { COMPLAINT } from "./complaint";
+import { COMING } from "./coming";
 
 const en: Messages = {
   // Navigation and header
@@ -128,8 +129,8 @@ const LANGS: Record<SiteLanguage, Messages> = { en, ig, ha, yo };
 
 // Shared texts above, plus the case-flow texts from flow.ts.
 export const MESSAGES: Record<SiteLanguage, Messages> = {
-  en: { ...LANGS.en, ...FLOW.en, ...CONFIRM.en, ...CLOCK.en, ...LAW.en, ...ACTION.en, ...CASES.en, ...COMPLAINT.en },
-  ig: { ...LANGS.ig, ...FLOW.ig, ...CONFIRM.ig, ...CLOCK.ig, ...LAW.ig, ...ACTION.ig, ...CASES.ig, ...COMPLAINT.ig },
-  ha: { ...LANGS.ha, ...FLOW.ha, ...CONFIRM.ha, ...CLOCK.ha, ...LAW.ha, ...ACTION.ha, ...CASES.ha, ...COMPLAINT.ha },
-  yo: { ...LANGS.yo, ...FLOW.yo, ...CONFIRM.yo, ...CLOCK.yo, ...LAW.yo, ...ACTION.yo, ...CASES.yo, ...COMPLAINT.yo },
+  en: { ...LANGS.en, ...FLOW.en, ...CONFIRM.en, ...CLOCK.en, ...LAW.en, ...ACTION.en, ...CASES.en, ...COMPLAINT.en, ...COMING.en },
+  ig: { ...LANGS.ig, ...FLOW.ig, ...CONFIRM.ig, ...CLOCK.ig, ...LAW.ig, ...ACTION.ig, ...CASES.ig, ...COMPLAINT.ig, ...COMING.ig },
+  ha: { ...LANGS.ha, ...FLOW.ha, ...CONFIRM.ha, ...CLOCK.ha, ...LAW.ha, ...ACTION.ha, ...CASES.ha, ...COMPLAINT.ha, ...COMING.ha },
+  yo: { ...LANGS.yo, ...FLOW.yo, ...CONFIRM.yo, ...CLOCK.yo, ...LAW.yo, ...ACTION.yo, ...CASES.yo, ...COMPLAINT.yo, ...COMING.yo },
 };

@@ -1,6 +1,8 @@
 """FastAPI app and routes."""
 
+import hmac
 import json
+import os
 from datetime import date, datetime, timedelta, timezone
 from typing import Literal, Optional
 
@@ -10,7 +12,7 @@ from pathlib import Path
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from app import access, ai, complaints, drafting, explain, models, privacy, rules, seed, voice
+from app import access, ai, complaints, coming_up, drafting, explain, models, privacy, rules, seed, voice
 
 app = FastAPI(title="CaseWatch")
 
@@ -213,6 +215,78 @@ def case_clock(case_id: int, today: Optional[date] = None, device: str = Depends
         ],
         "notice": "This is guidance, not legal advice.",
     }
+
+
+def _now_param(now: Optional[str]) -> datetime:
+    """`now` as an ISO time (for tests and for the SMS check); the real time in Lagos if not given."""
+    if now is None:
+        return datetime.now(rules.NIGERIA)
+    try:
+        moment = datetime.fromisoformat(now)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="now must be an ISO time, for example 2026-12-19T10:00:00+01:00") from exc
+    return moment if moment.tzinfo else moment.replace(tzinfo=rules.NIGERIA)
+
+
+@app.get("/cases/{case_id}/coming-up")
+def coming_up_alarms(case_id: int, now: Optional[str] = None, lang: str = "en",
+                     device: str = Depends(require_device)) -> dict:
+    """Every deadline of this case that is not yet reached and falls within 48 hours of `now`, soonest first.
+    Each has what it is, the one action, and a draft request letter. Empty when none is coming up."""
+    if lang not in explain.SITE_LANGUAGE_NAMES:
+        raise HTTPException(status_code=422, detail=f"lang must be one of {', '.join(explain.SITE_LANGUAGE_NAMES)}")
+    moment = _now_param(now)
+    conn = _open_db()
+    try:
+        case = _accessible_case(conn, case_id, device)
+    finally:
+        conn.close()
+    try:
+        results = rules.evaluate(case.facts(), moment.date())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    rule_list = {r["id"]: r for r in rules.load_rules()}
+    alarms = []
+    for result, hours in rules.coming_up(results, moment):
+        try:
+            alarms.append(coming_up.alarm(rule_list[result.rule_id], result, hours, lang))
+        except ai.AIConfigError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return {"case_id": case.id, "now": moment.isoformat(timespec="minutes"), "coming_up": alarms}
+
+
+ALARM_TOKEN_HEADER = "X-Alarm-Token"
+
+
+@app.get("/alarms/check")
+def alarms_check(now: Optional[str] = None, x_alarm_token: Optional[str] = Header(default=None, alias=ALARM_TOKEN_HEADER)) -> dict:
+    """Every case with a deadline coming up within 48 hours: case code, rule and time. For the future SMS step.
+    Needs the secret in ALARM_CHECK_TOKEN (sent in the X-Alarm-Token header). No names, no letters, no AI."""
+    expected = os.getenv("ALARM_CHECK_TOKEN", "").strip()
+    if not expected:
+        raise HTTPException(status_code=503, detail="the alarm check is not set up on this server")
+    if not x_alarm_token or not hmac.compare_digest(x_alarm_token, expected):
+        raise HTTPException(status_code=401, detail="a valid alarm token is needed")
+    moment = _now_param(now)
+    conn = _open_db()
+    try:
+        cases = models.list_cases(conn)
+    finally:
+        conn.close()
+    due = []
+    for case in cases:
+        try:
+            results = rules.evaluate(case.facts(), moment.date())
+        except ValueError:
+            continue
+        hits = rules.coming_up(results, moment)
+        if hits:
+            due.append({
+                "case_code": case.case_code,
+                "deadlines": [{"rule_id": r.rule_id, "deadline_date": r.deadline_date.isoformat(),
+                               "hours_left": int(h)} for r, h in hits],
+            })
+    return {"now": moment.isoformat(timespec="minutes"), "cases": due, "checked": len(cases)}
 
 
 @app.get("/cases/{case_id}/deadlines/{rule_id}/explain")
