@@ -81,3 +81,26 @@ def test_an_older_sequential_code_still_opens_its_case():
 def test_a_code_sent_by_the_client_is_kept():
     response = client.post("/cases", json={"case_code": "KW-0042", "custody_status": "custody", "pin": "1234", "arrest_date": "2026-03-03"})
     assert response.json()["case_code"] == "KW-0042"
+
+
+def test_twenty_new_cases_never_get_sequential_codes():
+    codes = [_new_case().json()["case_code"] for _ in range(20)]
+    assert len(set(codes)) == 20
+    assert all(FORMAT.match(code) for code in codes)
+    numbers = [int(code.replace("-", "")[2:], 36) for code in codes]
+    consecutive = sum(1 for a, b in zip(numbers, numbers[1:]) if abs(a - b) <= 1)
+    assert consecutive == 0
+    assert codes != sorted(codes)
+
+
+def test_the_code_is_made_with_the_secrets_module(monkeypatch):
+    original_choice = models.secrets.choice
+    used = []
+
+    def recording_choice(seq):
+        used.append(seq)
+        return original_choice(seq)
+
+    monkeypatch.setattr(models.secrets, "choice", recording_choice)
+    models.random_case_code()
+    assert used and set(used[0]) == set(models.CASE_CODE_ALPHABET)
