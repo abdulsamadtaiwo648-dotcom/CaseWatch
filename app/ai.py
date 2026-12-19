@@ -16,6 +16,7 @@ from typing import Any, Optional
 
 from dotenv import load_dotenv
 
+from app import rules
 from app.privacy import make_codes, prepare_request, restore
 
 load_dotenv()
@@ -141,7 +142,7 @@ def extract_case_fields(story: str, names: list[str] | None = None, today: date 
     model = gemini_model()
 
     codes = make_codes(names or [])
-    today = today or date.today()
+    today = today or rules.lagos_today()
     payload = prepare_request([INSTRUCTIONS, story, f"Today's date is {today.isoformat()} ({today:%A})."], codes)
 
     from google.genai import types

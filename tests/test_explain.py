@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from app import ai, explain, models, rules
 from app.main import app
 
-client = TestClient(app)
+client = TestClient(app, headers={"X-Device-Key": "test-device-key-0001"})
 TODAY = "2026-03-10"
 RULES = {r["id"]: r for r in rules.load_rules()}
 
@@ -60,7 +60,7 @@ def stub_gemini(monkeypatch):
 
 
 def _case(**overrides):
-    body = {"case_code": "SAMPLE-EXPLAIN-1", "custody_status": "custody", "arrest_date": "2026-03-03"}
+    body = {"case_code": "SAMPLE-EXPLAIN-1", "custody_status": "custody", "pin": "1234", "arrest_date": "2026-03-03"}
     body.update(overrides)
     return body
 

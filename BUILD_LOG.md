@@ -923,6 +923,180 @@ Don't fill place_held from where the arrest happened; add place_of_arrest. Add a
 
 ---
 
+### Task 27: Send today's date with the story (weekdays become dates)
+
+**Time:** Fri 22:45 UTC
+
+**Prompt I gave the agent:**
+
+```
+Send today's date to Gemini in /cases/extract so relative dates like 'Monday night' become real dates. Add a test.
+```
+
+**What the agent produced:**
+- `app/ai.py`: `extract_case_fields` takes an optional `today` (default: the server's date) and sends "Today's date is YYYY-MM-DD (weekday)." with the story. The instructions tell the model to use the most recent such weekday before today when the account names a weekday without a date.
+- `tests/test_extract.py`: a test that today's date is sent and the arrest date comes back as the stub gives it; a test that the weekday rule is in the instructions.
+
+**A conflict to decide:** CLAUDE.md says the AI never calculates dates, and all date maths is in `app/rules.py`. Resolving "Monday" is date maths, so this breaks that rule. It was built as asked. The alternative is to resolve weekdays in code, from the story, and keep the model out of it.
+
+**How it was tested:**
+- `python -m pytest -q`: **180 passed in 2.08s** (two new tests).
+- One live Gemini call with the sample story "Police arrest my brother Monday night for Tanke. Dem never carry am go court.": HTTP 200, source `gemini`, arrest date **2026-12-14**.
+
+**Result:** worked. Open: the conflict with CLAUDE.md above.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none saved to the repository_
+
+---
+
+### Task 28: Place of arrest kept apart from place held (bug 4)
+
+**Time:** Fri 23:05 UTC
+
+**Prompt I gave the agent:**
+
+```
+Don't fill place_held from where the arrest happened; add place_of_arrest. Add a test with the sample story.
+```
+
+**What the agent produced:**
+- `app/ai.py`: a new `place_of_arrest` field. The instructions say `place_held` is only where the person is held now, "Not the place of arrest."
+- `data/sample_stories.json`: the design's sample story gives `place_of_arrest` "Tanke" and `place_held` null. Its names list is now empty: "Tanke" is a place in that story, not a name, and listing it would have redacted the place.
+- `frontend/src`: the confirm screen shows "Place of arrest (from the account)" as information, not saved yet, like place and charge.
+- `tests/test_extract.py`: tests with the sample story (no key, and a stubbed Gemini reply) check that the place of arrest is "Tanke" and the place held is empty; a test checks the instructions separate the two.
+
+**How it was tested:**
+- `python -m pytest -q`: **183 passed**.
+- `npx tsc --noEmit`: no errors. `npx vitest run`: **16 passed**. `npm run build`: passes, and `frontend/dist` is rebuilt.
+- One live Gemini call with the sample story: HTTP 200, `place_of_arrest` "Tanke", `place_held` null, `arrest_date` 2026-12-14.
+
+**Result:** worked (bug 4).
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none saved to the repository_
+
+---
+
+## Bugs found by testing
+
+Bugs found when the live site was tested by hand, and the fixes for them. Each bug has its own entry.
+
+### Bug 1: a saved case must be visible only to the device that owns it
+
+**Time:** Thu 23:12 UTC
+
+**Prompt I gave the agent:**
+
+```
+Fix these bugs found in live testing: 1. GET /cases must return only cases owned by this device's helper key (see the case code + PIN plan). Never return all cases. 2. Check whether SQLite resets on Vercel cold starts. If it does, move to Turso or Vercel Postgres. 3. Send today's date (Africa/Lagos) to Gemini so 'Monday night' becomes a real date. 4. Add place_of_arrest, and don't copy the arrest place into place_held. 5. Use Africa/Lagos for 'today' in the clock. 6. Only show 'Clinic workspace' when the helper is a lawyer or NGO. Add a test for each, and log them in BUILD_LOG.md under 'Bugs found by testing'.
+```
+
+Then, for item 1 only: `start from 1 it is for opening case on antote device and te device key is created by te code not semt to tee ai`
+
+(This entry covers item 1. Items 2 to 6 are listed below and are not done in this entry.)
+
+**What the agent produced:**
+- `app/access.py` (new): a device key is hashed with SHA-256 before it is stored; a case PIN (4 to 6 digits) is stored as a salted PBKDF2-SHA256 hash (200,000 rounds).
+- `app/models.py`: a `case_access` table (case, device hash, time added), and `owner_hash` and `pin_hash` columns on `cases`. Samples have no owner and are visible to every device.
+- `app/main.py`: every case route needs the `X-Device-Key` header (at least 16 characters, otherwise 401). `GET /cases` returns only the samples and the cases this device owns or has opened. Any other case gets 404. `POST /cases` requires a PIN and makes the sending device the owner. New `POST /cases/open` takes a case code and PIN; a wrong code or PIN gets the same 404, so codes cannot be tried one by one.
+- `frontend/src/api.ts`: a random device key is made once and kept in the browser's localStorage. It is sent as `X-Device-Key` on every request. It is never sent to the AI (the AI calls use only the story text and names). New `openCase()`.
+- `frontend/src/screens/ConfirmScreen.tsx`: a PIN field (4 to 6 digits) is required before saving. The PIN is never shown again after saving.
+- `frontend/src/screens/CasesScreen.tsx`: an "Open a case saved on another phone" form (case code and PIN).
+- `tests/test_device_access.py` (new, 11 tests): one device cannot see or read another device's case; samples are visible to all; no key gives 401; a short key gives 401; the right code and PIN open a case; a wrong PIN or unknown code gives 404 and grants nothing; a PIN that is not 4 to 6 digits gives 422; a case without a PIN gives 422; the PIN and device key are stored as hashes; neither appears in the JSON.
+- Existing tests now send the device key and a PIN (`test_case_codes.py`, `test_case_facts.py`, `test_cases_api.py`, `test_draft.py`, `test_explain.py`, `test_frontend_api.py`, `test_sent_and_custody.py`).
+- `frontend/src/api.test.ts`: the header is sent on every call, and `openCase` posts to `/cases/open` without a device key in the body.
+- `tests/conftest.py`: the Postgres clean-up also empties `case_access`, which references `cases`.
+
+**How it was tested:**
+- `python -m pytest -q` on SQLite: **194 passed**.
+- `POSTGRES_URL=postgresql://casewatch:casewatch-test@127.0.0.1:5432/casewatch_test python -m pytest -q` against local PostgreSQL 16: **192 passed, 2 skipped** (the two SQLite-only migration tests).
+- `npx tsc --noEmit` and `npx vitest run` in `frontend/`: **18 passed** (4 files).
+- `npm run build`: passes; `frontend/dist` rebuilt.
+
+**Not tested:** in a real browser on two phones, and on the deployed Vercel site (which needs this branch merged and deployed). The device key is kept in localStorage, so a family who clears site data loses access to their own cases unless they open them again with the code and PIN.
+
+**Result:** worked locally (both databases, plus the frontend tests). Not yet checked in a browser.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none saved to the repository_
+
+### Bug 3: today's date (Africa/Lagos) goes to Gemini
+
+**Time:** Thu 23:20 UTC
+
+**Prompt I gave the agent:**
+
+```
+Fix these bugs found in live testing: 1. GET /cases must return only cases owned by this device's helper key (see the case code + PIN plan). Never return all cases. 2. Check whether SQLite resets on Vercel cold starts. If it does, move to Turso or Vercel Postgres. 3. Send today's date (Africa/Lagos) to Gemini so 'Monday night' becomes a real date. 4. Add place_of_arrest, and don't copy the arrest place into place_held. 5. Use Africa/Lagos for 'today' in the clock. 6. Only show 'Clinic workspace' when the helper is a lawyer or NGO. Add a test for each, and log them in BUILD_LOG.md under 'Bugs found by testing'.
+```
+
+**What the agent produced:**
+- `app/rules.py`: `lagos_today()` gives today's date in Africa/Lagos. All date maths stays in this file.
+- `app/ai.py`: when no date is given, the date sent to Gemini is `rules.lagos_today()`. Bug 3 itself (sending the date) was already in PR #13; this change makes that date the Lagos date.
+- `requirements.txt`: `tzdata`, so the zone name works on Vercel.
+- `tests/test_lagos_today.py` (new): times either side of UTC midnight give the Lagos date; a time in another zone is converted.
+- `tests/test_extract.py`: the date sent to Gemini is the Lagos date when none is given.
+
+**How it was tested:**
+- `python -m pytest -q` (SQLite): **206 passed**.
+- Local PostgreSQL 16: **204 passed, 2 skipped**.
+- A live Gemini call was not made in this entry.
+
+**Result:** worked (in tests). Open: the conflict with CLAUDE.md. "Monday night" becoming a date is the AI resolving a date, which CLAUDE.md does not allow. The result is shown on the confirm screen for the family to check.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+### Bug 5: "today" in the clock is the Lagos date
+
+**Time:** Thu 23:20 UTC
+
+**Prompt I gave the agent:** the same prompt as Bug 3.
+
+**What the agent produced:**
+- `app/main.py`: the clock, explain and draft routes use `rules.lagos_today()` when no `today` is given. The server's date was used before, which is UTC on Vercel.
+- `tests/test_cases_api.py`: the default-date test now checks the Lagos date, using a fixed date.
+- `tests/test_lagos_today.py`: see Bug 3.
+
+**How it was tested:** the same runs as Bug 3 (206 SQLite, 204 Postgres, 2 skipped).
+
+**Result:** worked (in tests).
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+### Bug 6: "Clinic workspace" only for a lawyer or NGO
+
+**Time:** Thu 23:20 UTC
+
+**Prompt I gave the agent:** the same prompt as Bug 3.
+
+**What the agent produced:**
+- `frontend/src/lib/clinic.ts`: `isClinicHelper()` is true only for `lawyer` and `ngo`.
+- `frontend/src/screens/CasesScreen.tsx`: the "Clinic workspace" label is shown only when at least one listed case has a lawyer or NGO helper. Before, it was always shown.
+- `frontend/src/lib/clinic.test.ts` (new): true for lawyer and NGO; false for every other relation, and when unknown.
+
+**Interpretation:** the helper is chosen per case on the Start screen, and there is no per-device helper. So the label follows the cases in the list. If the label should follow the helper on this device instead, that needs a choice of helper that is saved on the device.
+
+**How it was tested:** `npx vitest run`: **20 passed**. `npm run build` passes.
+
+**Result:** worked (in tests). Not checked in a browser.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+### Bug 2: still open
+
+The SQLite file is in `/tmp` on Vercel, so it resets. Postgres storage is in place (Task 30). The Vercel project still needs its Postgres database connected, then a redeploy.
+
+### Bug 4 (place of arrest)
+
+Done in Task 28 (PR #13, not yet merged). This branch includes it.
+
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -942,7 +1116,14 @@ The judges want to see that I checked the agent's work. Record each real mistake
 | 11 | The test for the extension rule (`acja_s296_2_extension`) called the endpoint with a plain case. That rule needs `still_on_remand`, which no stored case supplies, so the endpoint returned 404 and the test failed. | Pytest output on the first run | The test calls `explain_rule` directly with a made-up result for that rule. Re-run: 134 passed. The missing `still_on_remand` fact is a gap, not fixed here. |
 | 10 | The test for a case with no arrest date expected an empty deadline list. The rules engine correctly lists each applicable rule with status `unknown`. 1 failed. | Pytest output on the first run | Test now asserts that the rules are listed with status `unknown` and no deadline date. Re-run: 120 passed. |
 
-| | | | |
+| Bug 1 | `tests/test_case_facts.py`: the list test expected only its own cases, but samples are shared with every device, so 3 sample cases appeared too. | Pytest output on the first run | Test compares only the `SAMPLE-LIST-*` codes. Re-run: 194 passed. |
+| Bug 1 | The Postgres clean-up did not empty `case_access`, which references `cases`, so the truncate would fail on Postgres. | Read the schema before the Postgres run | Added `case_access` to the truncate. Re-run on Postgres: 192 passed, 2 skipped. |
+| Bug 1 | The hash test called `models.connect()` without a path. Its default path was fixed when the module loaded, so the test read another database. 1 failed. | Pytest output on the first run | Passes `models.DB_PATH`. Re-run: 194 passed. |
+| Bug 1 | `import os` was placed above the module docstring, so the docstring was no longer one. | Reading the file | Moved below the docstring. |
+| Bug 1 | `deviceKey` was exported from `api.ts`, which made the route-coverage test fail (an exported function with no screen using it). | `npx vitest run` | Made the function private again. Re-run: 18 passed. |
+| Bug 3 | The branch for bugs 3, 5 and 6 was first made from `claude/extract-today`, which does not have the device-access work. The first edit matched the wrong number of lines. | Grep output did not match the expected count | Rebuilt the branch on `claude/case-device-access`, merged in PR #13's branch, and resolved the conflicts in `BUILD_LOG.md` and `frontend/dist`. |
+| Bug 1 | The frontend test mock in `src/api.test.ts` had a type error. Vitest did not report it; `npm run build` did, because it type-checks test files too. | `npm run build` after the change | Mock arguments typed. The same fix is needed on PR #17's branch. |
+| Bug 5 | `test_clock_defaults_today_to_the_server_date` checked the server's date, which this change removes. | Pytest, first run after the change | Test now checks the Lagos date with a fixed date. |
 
 ## Testing summary
 
@@ -1000,3 +1181,7 @@ One line per task, added as work happens.
 | Fri 00:05 UTC | Record in any language: English version of each recording beside the transcript (195 SQLite, 193 Postgres with 2 skipped, 23 frontend tests passing; live YarnGPT not called) | worked in tests (real recording not tried) |
 | Fri 22:45 UTC | Task 27: today's date sent with the story; weekdays resolve (Monday night gave 2026-12-14 live; 180 tests passing). Conflicts with CLAUDE.md 'AI never calculates dates' | worked |
 | Fri 23:05 UTC | Task 28: place of arrest kept apart from place held (bug 4); sample story tested (183 Python, 16 frontend tests passing; live check OK) | worked |
+| Thu 23:12 UTC | Bug 1: per-device case access, device key header, PIN on save, open a case with code and PIN (194 SQLite, 192 Postgres with 2 skipped, 18 frontend tests passing); not yet checked in a browser | worked (browser check and Bugs 2 to 6 still to do) |
+| Fri 22:45 UTC | Task 27: today's date sent with the story; weekdays resolve (Monday night gave 2026-12-14 live; 180 tests passing). Conflicts with CLAUDE.md 'AI never calculates dates' | worked |
+| Fri 23:05 UTC | Task 28: place of arrest kept apart from place held (bug 4); sample story tested (183 Python, 16 frontend tests passing; live check OK) | worked |
+| Thu 23:20 UTC | Bugs 3, 5 and 6: Lagos date to Gemini and in the clock; Clinic workspace only for lawyer or NGO (206 SQLite, 204 Postgres with 2 skipped, 20 frontend tests passing) | worked (Bug 2 still open; no browser check) |

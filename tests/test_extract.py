@@ -245,3 +245,14 @@ def test_the_sample_story_keeps_the_place_of_arrest_when_gemini_answers(with_key
 def test_the_prompt_separates_the_place_of_arrest_from_the_place_held():
     assert "place_of_arrest" in ai.INSTRUCTIONS
     assert "Not the place of arrest." in ai.INSTRUCTIONS
+
+
+# --- the date sent to Gemini is today in Lagos, not the server's date ---
+
+def test_the_date_sent_to_gemini_is_today_in_lagos_when_none_is_given(with_key, monkeypatch):
+    from app import rules
+    monkeypatch.setattr(rules, "lagos_today", lambda now=None: date(2027, 1, 1))
+    models = StubModels(reply_text='{"arrest_date": null}')
+    _use_stub(monkeypatch, models)
+    ai.extract_case_fields("Police arrest my brother last night for Tanke.", [])
+    assert "Today's date is 2027-01-01 (Friday)." in models.calls[0]["contents"]

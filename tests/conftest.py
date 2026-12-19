@@ -13,7 +13,7 @@ def clean_postgres_tables():
     if os.getenv("POSTGRES_URL") or os.getenv("DATABASE_URL"):
         conn = models.connect()
         models.init_db(conn)
-        conn.execute("TRUNCATE sent_requests, cases RESTART IDENTITY")
+        conn.execute("TRUNCATE sent_requests, case_access, cases RESTART IDENTITY")
         conn.commit()
         conn.close()
     yield
