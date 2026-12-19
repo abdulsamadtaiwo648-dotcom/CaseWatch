@@ -8,6 +8,7 @@ Every YarnGPT call spends real credits. Tests use a fake transport and never rea
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import time
@@ -19,6 +20,10 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+logger = logging.getLogger("casewatch.voice")
+# Listen asks YarnGPT for a ticket; a slow answer past this many seconds is reported as a timeout.
+PREPARE_TIMEOUT_SECONDS = 12.0
+
 BASE_URL = "https://api.yarngpt.ai"
 TTS_LANGUAGES = ("yo", "ha", "ig", "pcm")
 _SLEEP = time.sleep  # module-level so tests can replace it
@@ -29,9 +34,10 @@ POLL_MAX_SECONDS = 5.0
 class VoiceError(RuntimeError):
     """A YarnGPT call failed. `status` is the HTTP status the page should see."""
 
-    def __init__(self, message: str, status: int = 502):
+    def __init__(self, message: str, status: int = 502, code: Optional[str] = None):
         super().__init__(message)
         self.status = status
+        self.code = code  # YarnGPT's error code, for the log; never the key
 
 
 def api_key() -> Optional[str]:
@@ -70,7 +76,7 @@ def _error_from(response: httpx.Response) -> VoiceError:
     if code:
         text = f"{text} ({code})"
     status = response.status_code if response.status_code in (401, 402, 403, 404, 409, 422, 429) else 502
-    return VoiceError(text, status=status)
+    return VoiceError(text, status=status, code=code)
 
 
 VOICE_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
@@ -107,7 +113,7 @@ def list_voices(client: Optional[httpx.Client] = None) -> list[dict]:
 def prepare_tts(text: str, target_language: str, voice_id: Optional[str] = None,
                 client: Optional[httpx.Client] = None) -> dict:
     """Mint a streaming ticket for Listen. The page plays `stream_url` in an audio element.
-    With no `voice_id`, YarnGPT's default voice is used."""
+    With no `voice_id`, YarnGPT's default voice is used. The key is never logged."""
     key = _require_key()
     if target_language not in TTS_LANGUAGES:
         raise VoiceError(f"target_language must be one of {', '.join(TTS_LANGUAGES)}", status=422)
@@ -119,13 +125,20 @@ def prepare_tts(text: str, target_language: str, voice_id: Optional[str] = None,
     owns = client is None
     client = client or _client()
     try:
-        response = client.post(
-            "/api/v1/tts/prepare",
-            headers={"Authorization": f"Bearer {key}"},
-            json=payload,
-        )
+        try:
+            response = client.post(
+                "/api/v1/tts/prepare",
+                headers={"Authorization": f"Bearer {key}"},
+                json=payload,
+                timeout=PREPARE_TIMEOUT_SECONDS,
+            )
+        except httpx.TimeoutException as exc:
+            logger.warning("YarnGPT /tts/prepare timed out after %.0f seconds", PREPARE_TIMEOUT_SECONDS)
+            raise VoiceError("Voice took too long to answer. Try again in a moment.", status=504) from exc
         if response.status_code not in (200, 201, 202):
-            raise _error_from(response)
+            error = _error_from(response)
+            logger.warning("YarnGPT /tts/prepare returned HTTP %s (%s)", response.status_code, error.code)
+            raise error
         body = response.json()
     finally:
         if owns:

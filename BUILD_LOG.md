@@ -1445,6 +1445,38 @@ Live test with the Tunde sample story: extraction missed 4 fields. Fix the Gemin
 
 ---
 
+### Bug: Listen does not work on the live site
+
+**Time:** Fri 05:00 UTC
+
+**Prompt I gave the agent:**
+
+```
+The Listen button doesn't work on the live site. Check the /voice request in production: confirm the YarnGPT key is read from the environment, log the status code YarnGPT returns (without logging the key), and show the user a clear message if it fails ('Voice isn't available right now'). If it times out, use the /tts/prepare streaming ticket so audio starts quickly. Add a test with YarnGPT mocked. Log it in BUILD_LOG.md.
+```
+
+**What I could and could not check:** the live site cannot be reached from this sandbox, and the sandbox has no YarnGPT key. So the production request was not seen. The code was checked instead.
+
+- The key is read from `YARNGPT_API_KEY` in the environment on every request (`app/voice.py`). A test confirms that a key changed in the environment is the one sent.
+- The Listen flow already uses the `/tts/prepare` ticket: the server gets a ticket, and the audio element plays `stream_url`. That was kept.
+
+**What the agent produced:**
+- `app/voice.py`: `/tts/prepare` has a 12-second timeout. A timeout returns 504 with "Voice took too long to answer." Any other failure logs the HTTP status and YarnGPT's error code (for example `HTTP 402 (QUOTA_EXCEEDED)`). The key is never logged. `VoiceError` keeps the code.
+- `frontend/src/screens/LawScreen.tsx`: a failed Listen, or audio that will not load, shows "Voice isn't available right now." The technical reason stays out of the family's view.
+- `frontend/src/i18n/law.ts`: the message in all four languages (drafts for review).
+- `tests/test_voice.py`: a timeout gives 504 and no key; a 402 is logged with its status and code and without the key; a timeout is logged without the key; the key is read from the environment; a missing key gives 503.
+
+**How it was tested:**
+- `python -m pytest -q` (SQLite): **314 passed**. Local PostgreSQL 16: **312 passed, 2 skipped**.
+- `npx vitest run`: **45 passed**. `npm run build`: passes.
+- All YarnGPT calls are mocked. No real call was made.
+
+**Result:** the code paths are tested. The live cause is still unknown. The production logs will now show the status and code of any failure, so the next Listen attempt will show what YarnGPT returned.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -1546,3 +1578,4 @@ One line per task, added as work happens.
 | Fri 02:00 UTC | Whole site in Igbo, Hausa, Yorùbá and English: language picker, every screen, explanations translated with a check on the law quotes (264 SQLite, 262 Postgres with 2 skipped, 41 frontend tests passing) | worked in tests; drafts need native review; browser check still to do |
 | Fri 03:00 UTC | Complaint chat: anyone can describe a complaint; nothing stored; sourced offices (all unconfirmed); emergency 112 from the NCC; clock button for custody; letter drafts never sent (285 SQLite, 283 Postgres with 2 skipped, 45 frontend tests passing) | worked in tests; offices need confirming; browser check to do |
 | Fri 04:00 UTC | Live test story: extraction now gives arrest time, the first court date, still on remand, and remand extended; the next court date is never used as the first; the real story is not in the repo, a made-up fixture is (300 SQLite, 298 Postgres with 2 skipped, 45 frontend passing) | worked in tests; live model not yet checked |
+| Fri 05:00 UTC | Listen: timeout gives a clear 504; failures log status and code, never the key; the page shows 'Voice isn't available right now' (314 SQLite, 312 Postgres with 2 skipped, 45 frontend passing; YarnGPT mocked) | worked in tests; live cause not yet seen |

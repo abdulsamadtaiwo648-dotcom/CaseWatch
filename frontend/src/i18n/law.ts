@@ -15,6 +15,7 @@ export const LAW: Record<SiteLanguage, Messages> = {
     "law.preparing": "Preparing…",
     "law.listen": "Listen",
     "law.next": "What can I do?",
+    "law.voiceDown": "Voice isn’t available right now.",
   },
   ig: {
     "law.noCase": "Enweghị ikpe ka.",
@@ -28,6 +29,7 @@ export const LAW: Record<SiteLanguage, Messages> = {
     "law.preparing": "Na-akwadebe…",
     "law.listen": "Gee ntị",
     "law.next": "Gịnị ka m ga-eme?",
+    "law.voiceDown": "Olu adịghị ada ugbu a.",
   },
   ha: {
     "law.noCase": "Babu shari'a tukuna.",
@@ -41,6 +43,7 @@ export const LAW: Record<SiteLanguage, Messages> = {
     "law.preparing": "Ana shiryawa…",
     "law.listen": "Saurara",
     "law.next": "Me zan iya yi?",
+    "law.voiceDown": "Murya ba ta samuwa a yanzu.",
   },
   yo: {
     "law.noCase": "Kò sí ẹjọ́ síbẹ̀.",
@@ -54,5 +57,6 @@ export const LAW: Record<SiteLanguage, Messages> = {
     "law.preparing": "À ń pèsè…",
     "law.listen": "Tẹ́tí sí i",
     "law.next": "Kí ni mo lè ṣe?",
+    "law.voiceDown": "Ohùn kò sí nísinsìnyí.",
   },
 };

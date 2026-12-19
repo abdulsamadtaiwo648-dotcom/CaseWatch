@@ -367,3 +367,49 @@ def test_record_route_returns_the_english_version_next_to_the_transcript(fake):
     body = client.post("/voice/transcribe", files=_upload(), data={"names": ["Kunle Ayodele"]}).json()
     assert body["transcript"] == PIDGIN_STORY
     assert body["translation"]["text"] == "My brother, Kunle Ayodele, was arrested."
+
+
+# --- Listen reliability: timeout, logging, the key from the environment (YarnGPT mocked) ---
+
+def test_a_timeout_on_prepare_is_a_clear_504_and_names_no_key(key_set, monkeypatch):
+    def handler(request):
+        if request.url.path == "/api/v1/tts/prepare":
+            raise httpx.ReadTimeout("slow", request=request)
+        return httpx.Response(404)
+    monkeypatch.setattr(voice, "_client", lambda: httpx.Client(base_url=voice.BASE_URL, transport=httpx.MockTransport(handler)))
+    response = client.post("/voice/tts", json={"text": "Your case has a court date.", "target_language": "pcm"})
+    assert response.status_code == 504
+    assert "too long" in response.json()["detail"]
+    assert KEY not in response.text
+
+
+def test_a_failure_is_logged_with_the_status_and_code_but_never_the_key(fake, caplog):
+    fake.prepare_status = 402
+    with caplog.at_level("WARNING", logger="casewatch.voice"):
+        response = client.post("/voice/tts", json={"text": "Your case has a court date.", "target_language": "pcm"})
+    assert response.status_code == 402
+    assert "HTTP 402" in caplog.text
+    assert "QUOTA_EXCEEDED" in caplog.text
+    assert KEY not in caplog.text
+
+
+def test_a_timeout_is_logged_without_the_key(key_set, monkeypatch, caplog):
+    def handler(request):
+        raise httpx.ReadTimeout("slow", request=request)
+    monkeypatch.setattr(voice, "_client", lambda: httpx.Client(base_url=voice.BASE_URL, transport=httpx.MockTransport(handler)))
+    with caplog.at_level("WARNING", logger="casewatch.voice"):
+        client.post("/voice/tts", json={"text": "Hello.", "target_language": "pcm"})
+    assert "timed out" in caplog.text
+    assert KEY not in caplog.text
+
+
+def test_the_key_is_read_from_the_environment_at_request_time(fake, monkeypatch):
+    monkeypatch.setenv("YARNGPT_API_KEY", "yarn-env-key-456")
+    client.post("/voice/tts", json={"text": "Your case has a court date.", "target_language": "pcm"})
+    [req] = fake.requests
+    assert req.headers["authorization"] == "Bearer yarn-env-key-456"
+
+
+def test_listen_gives_a_clear_503_when_the_key_is_missing(no_key):
+    response = client.post("/voice/tts", json={"text": "Hello.", "target_language": "pcm"})
+    assert response.status_code == 503
