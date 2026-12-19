@@ -156,6 +156,7 @@ export default function App() {
     setDetails({
       ...EMPTY_DETAILS,
       arrest: result.fields.arrest_date ?? "",
+      placeOfArrest: result.fields.place_of_arrest ?? "",
       place: result.fields.place_held ?? "",
       charge: result.fields.charge ?? "",
       remand: result.fields.remand_order_date ?? "",

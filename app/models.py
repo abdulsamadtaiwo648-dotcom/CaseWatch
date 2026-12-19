@@ -69,7 +69,7 @@ ARREST_TIME_FIELD = "arrest_time"
 # Yes/no facts the rules read. None means not yet known, so a rule that needs it does not apply.
 BOOL_FIELDS = ("capital_offence", "still_on_remand", "remand_extended")
 # Columns added to databases made before they existed.
-EXTRA_COLUMNS = {"helper_relation": "TEXT", ARREST_TIME_FIELD: "TEXT", **{name: "TEXT" for name in DATE_FIELDS if name not in (
+EXTRA_COLUMNS = {"helper_relation": "TEXT", ARREST_TIME_FIELD: "TEXT", "place_of_arrest": "TEXT", **{name: "TEXT" for name in DATE_FIELDS if name not in (
     "arrest_date", "court_appearance_date", "remand_order_date", "remand_review_date")},
     **{name: "INTEGER" for name in BOOL_FIELDS}}
 
@@ -94,6 +94,7 @@ class Case:
     is_sample: bool = True
     helper_relation: Optional[str] = None
     arrest_time: Optional[str] = None
+    place_of_arrest: Optional[str] = None  # where the person was arrested; not the place held
     id: Optional[int] = None
 
     def facts(self) -> dict:
@@ -212,8 +213,9 @@ def insert_case(conn, case: Case) -> bool:
         **{name: _parse_optional_date(getattr(case, name)) for name in DATE_FIELDS},
         **{name: _bool_to_db(getattr(case, name)) for name in BOOL_FIELDS},
         ARREST_TIME_FIELD: _parse_optional_time(case.arrest_time),
+        "place_of_arrest": case.place_of_arrest,
     }
-    names = ["case_code", "custody_status", "is_sample", "helper_relation", *DATE_FIELDS, *BOOL_FIELDS, ARREST_TIME_FIELD]
+    names = ["case_code", "custody_status", "is_sample", "helper_relation", *DATE_FIELDS, *BOOL_FIELDS, ARREST_TIME_FIELD, "place_of_arrest"]
     placeholders = ", ".join(f":{name}" for name in names)
     cursor = conn.execute(
         f"INSERT INTO cases ({', '.join(names)}) VALUES ({placeholders}) ON CONFLICT (case_code) DO NOTHING",
@@ -233,6 +235,7 @@ def _row_to_case(row: sqlite3.Row) -> Case:
         **{name: date.fromisoformat(row[name]) if row[name] else None for name in DATE_FIELDS},
         **{name: None if row[name] is None else bool(row[name]) for name in BOOL_FIELDS},
         arrest_time=row[ARREST_TIME_FIELD],
+        place_of_arrest=row["place_of_arrest"],
     )
 
 

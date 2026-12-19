@@ -49,6 +49,7 @@ export interface NewCase {
   custody_status: "custody" | "bail";
   arrest_date: string | null;
   arrest_time: string | null;
+  place_of_arrest: string | null;
   court_appearance_date: string | null;
   remand_order_date: string | null;
   arrest_recorded_date: string | null;

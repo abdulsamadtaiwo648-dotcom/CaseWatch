@@ -13,6 +13,7 @@ const link = "inline-flex min-h-11 items-center gap-1.5 text-base font-semibold 
 
 const MAIN_FIELDS: { key: keyof Details; name: string; type: string }[] = [
   { key: "arrest", name: "Arrest date", type: "date" },
+  { key: "placeOfArrest", name: "Place of arrest", type: "text" },
   { key: "place", name: "Place held", type: "text" },
   { key: "charge", name: "Charge", type: "text" },
   { key: "remand", name: "Remand order date", type: "date" },
@@ -62,6 +63,7 @@ export default function ConfirmScreen({ details, setDetails, notFound, extractio
       custody_status: "custody",
       arrest_date: toIso(details.arrest),
       arrest_time: toIso(details.arrestTime),
+      place_of_arrest: details.placeOfArrest.trim() || null,
       court_appearance_date: toIso(details.court),
       remand_order_date: toIso(details.remand),
       arrest_recorded_date: toIso(details.arrestRecorded),
@@ -94,12 +96,6 @@ export default function ConfirmScreen({ details, setDetails, notFound, extractio
         <p className="mt-2 text-base leading-relaxed text-muted">Check these details against what you know. The arrest date starts the clock. If you’re unsure about a detail, leave it blank rather than guessing.</p>
         {extraction?.label && <p className="mt-3 rounded-xl bg-[#f4f4f4] p-3 text-base">{extraction.label}</p>}
         {extraction?.warnings.map((w) => <p key={w} className="mt-2 text-base text-muted">{w}</p>)}
-        {extraction?.fields.place_of_arrest && (
-          <p className="mt-3 text-base">
-            <span className="font-semibold">Place of arrest (from the account):</span> {extraction.fields.place_of_arrest}
-            <span className="block text-sm text-muted">Shown here, not saved yet. The place held is a separate question below.</span>
-          </p>
-        )}
 
         <div className="mt-5 space-y-4">
           {MAIN_FIELDS.map(({ key, name, type }) => {
