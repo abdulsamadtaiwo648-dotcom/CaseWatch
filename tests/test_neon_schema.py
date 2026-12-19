@@ -40,6 +40,7 @@ def test_the_cases_columns_match_the_app():
         "id", "case_code", "custody_status", "is_sample", "helper_relation",
         *models.DATE_FIELDS, *models.BOOL_FIELDS, models.ARREST_TIME_FIELD,
         "place_of_arrest", "place_held", "owner_hash", "pin_hash",
+        "failed_pin_attempts", "locked_until",
     }
     assert cases == app_columns
 

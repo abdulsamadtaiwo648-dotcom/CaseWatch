@@ -42,6 +42,8 @@ ALTER TABLE cases ADD COLUMN IF NOT EXISTS release_date TEXT;
 ALTER TABLE cases ADD COLUMN IF NOT EXISTS capital_offence INTEGER;
 ALTER TABLE cases ADD COLUMN IF NOT EXISTS still_on_remand INTEGER;
 ALTER TABLE cases ADD COLUMN IF NOT EXISTS remand_extended INTEGER;
+ALTER TABLE cases ADD COLUMN IF NOT EXISTS failed_pin_attempts INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE cases ADD COLUMN IF NOT EXISTS locked_until TEXT;  -- ISO time (UTC); NULL when not locked
 
 -- Which devices may open a case. A device is added when it opens the case with its code and PIN.
 CREATE TABLE IF NOT EXISTS case_access (
