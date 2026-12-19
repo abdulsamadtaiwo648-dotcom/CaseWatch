@@ -13,7 +13,7 @@ import app.ai as ai
 import app.voice as voice
 from app.main import app
 
-client = TestClient(app)
+client = TestClient(app, headers={"X-Device-Key": "voice-test-device-key-0001"})
 KEY = "yarn-test-key-123"
 
 

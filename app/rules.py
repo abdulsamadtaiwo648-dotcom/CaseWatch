@@ -298,14 +298,25 @@ def hours_until(result: DeadlineResult, now: datetime) -> Optional[float]:
     return (deadline_instant(result.deadline_date) - now.astimezone(NIGERIA)).total_seconds() / 3600
 
 
+def deadline_day_ends(deadline: date) -> datetime:
+    """The moment the deadline day is over: 00:00 Lagos on the day after. The warning stays up until then,
+    so the alarm and the clock agree: the clock shows a deadline as passed only from the day after it."""
+    return deadline_instant(deadline + timedelta(days=1))
+
+
 def coming_up(results: list[DeadlineResult], now: datetime) -> list[tuple[DeadlineResult, float]]:
-    """The deadlines that are not yet reached and fall within COMING_UP_HOURS, soonest first.
+    """The deadlines that fall within COMING_UP_HOURS and are not yet over, soonest first.
+    The hours count to 00:00 on the deadline date, so on the deadline day itself they are zero or less.
     Met, unknown and passed deadlines are never coming up."""
     found = []
+    moment = now.astimezone(NIGERIA)
     for r in results:
-        if r.status in (MET, MET_LATE, UNKNOWN):
+        if r.status in (MET, MET_LATE, UNKNOWN, PASSED):
             continue
         hours = hours_until(r, now)
-        if hours is not None and 0 < hours <= COMING_UP_HOURS:
-            found.append((r, hours))
+        if hours is None or hours > COMING_UP_HOURS:
+            continue
+        if moment >= deadline_day_ends(r.deadline_date):
+            continue
+        found.append((r, hours))
     return sorted(found, key=lambda pair: pair[1])

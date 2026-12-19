@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import math
 from datetime import date
 from typing import Any
 
@@ -87,7 +88,7 @@ def _ask_gemini(rule: dict, deadline_date: date, hours_left: int, language: str)
 
 def alarm(rule: dict, result: Any, hours_left: float, language: str) -> dict:
     """The alarm for one deadline. `result` is its DeadlineResult; `hours_left` counts to 00:00 of its date."""
-    hours = int(hours_left)
+    hours = max(0, math.ceil(hours_left))  # whole hours, rounded up; 0 on the deadline day itself
     base = {
         "rule_id": rule["id"],
         "title": rule["title"],

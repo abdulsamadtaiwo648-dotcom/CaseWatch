@@ -17,3 +17,13 @@ def clean_postgres_tables():
         conn.commit()
         conn.close()
     yield
+
+
+@pytest.fixture(autouse=True)
+def fresh_rate_limits():
+    """Every test starts with empty rate-limit counts, so one test's calls cannot use up another's allowance."""
+    from app import main
+    for limiter in (main.EXTRACT_LIMIT, main.TTS_LIMIT, main.TRANSCRIBE_LIMIT,
+                    main.COMPLAINT_CHAT_LIMIT, main.COMPLAINT_LETTER_LIMIT):
+        limiter._hits.clear()
+    yield

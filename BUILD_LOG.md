@@ -1658,6 +1658,42 @@ once you are done merge all openn pr
 
 ---
 
+### Fix: findings from the code review (alarm window, SMS check, voice, PIN, rate limits)
+
+**Time:** Sat 11:16 UTC
+
+**Prompt I gave the agent:**
+
+```
+fix all
+```
+
+**Note on the first finding:** the owner was asked whether the deadline should end at 00:00 on the day or stay open until the day ends. No answer came, so the agent kept the warning up for the whole deadline day. That matches the clock, which shows a deadline as "due soon" on that day. This can be changed back in one place: `deadline_day_ends()` in `app/rules.py`.
+
+**What the agent produced:**
+- **Deadline-day mismatch (confirmed by running it):** the alarm stopped at 00:00 on the deadline day while the clock still said "due soon". The alarm now stays up until 00:00 the next day, and shows "ends today" on the day. `app/rules.py`, `app/coming_up.py`, `frontend/src/screens/ClockScreen.tsx`.
+- **`/alarms/check` returned case codes:** it now returns the internal case id. The code is half of the open-case login, so the SMS service no longer receives it. `app/main.py`.
+- **Voice and complaint routes spent money without limits:** `/voice/tts` and `/voice/transcribe` now need the device key (the page always sends it). New per-client limits (in-memory, per server instance) on `/cases/extract`, `/voice/tts`, `/voice/transcribe`, `/complaints/chat` and `/complaints/letter`, answered with 429. `app/ratelimit.py`, `app/main.py`.
+- **Hours shown as 0 for 30 minutes:** the hours are now rounded up, so half an hour shows as 1. Negative values are never shown. `app/coming_up.py`.
+- **Alerts from the previous case flashed on a case switch:** cleared when the case changes. `frontend/src/screens/ClockScreen.tsx`.
+- **A lock that had run out re-locked on one wrong PIN:** the failure count is reset when a lock expires, so the case gets a fresh set of five tries. `app/main.py`.
+- **Date for the alarm followed the offset given, not Lagos time:** the date is now the Lagos date. `app/main.py`.
+- **Not changed:** the PIN lock is per case, so someone who knows the case code can lock the family out for 15 minutes. Fixing that needs a per-device lock, which means a schema change. This needs a decision.
+
+**How it was tested:**
+- `python -m pytest -q` (SQLite): **350 passed, 1 skipped**.
+- `POSTGRES_URL=... python -m pytest -q` (local PostgreSQL 16): **349 passed, 2 skipped**.
+- `python -m pyflakes app tests`: clean.
+- `cd frontend && npx tsc --noEmit`: clean. `npx vitest run`: **45 passed**. `npm run build`: built.
+- New tests: the alert on the deadline day and its end; rounding; the Lagos date for a UTC-5 time; a lock that has run out; 429 after ten complaint letters; voice routes refused without a device key; the limiter's window.
+- Not run: live Gemini and YarnGPT calls.
+
+**Result:** worked in tests. Not deployed. The rate limits count per server instance, so on Vercel they are a brake, not an exact quota.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -1765,3 +1801,4 @@ One line per task, added as work happens.
 | Fri 08:00 UTC | Random case codes KW-XXXX-XX (no O, 0, I, 1); older KW-NNNN codes keep working; collisions retried (321 SQLite, 320 Postgres with 2 skipped, 45 frontend passing) | worked in tests |
 | Fri 10:00 UTC | New case codes on the live site were still KW-0002: the random-code change had not been merged. Merged it; added a 20-case test and a secrets test (323 SQLite, 322 Postgres with 2 skipped) | worked in tests; redeploy and a live check still needed |
 | Sat 10:59 UTC | Remand alarm: deadlines within 48 hours from 00:00 Lagos, list per case, draft letter, token-protected /alarms/check (342 SQLite, 341 Postgres with 2 skipped, 45 frontend passing) | worked in tests; live model not yet checked |
+| Sat 11:16 UTC | Review fixes: deadline-day alert, SMS check by id, voice device key and rate limits, PIN lock reset, Lagos date (350 SQLite, 349 Postgres with 2 skipped, 45 frontend passing) | worked in tests; not deployed |
