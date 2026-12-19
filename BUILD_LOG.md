@@ -1215,6 +1215,38 @@ Families choose Igbo, Hausa or Yoruba or English from the header, and the choice
 
 ---
 
+### Complaint chat: anyone can describe a complaint and be pointed to the right office
+
+**Time:** Fri 03:00 UTC
+
+**Prompt I gave the agent:**
+
+```
+Yes, build it this way: 1. Save nothing. The chat clears when the page closes. Log no complaint text on the server. 2. Look up official sources for each office and add only contacts you can confirm, with the source URL in the code. Include Kwara offices: the Kwara State Chief Judge, the Kwara Ministry of Justice / Attorney-General, the Kwara State Police Command, and Legal Aid Council Kwara. Mark anything unconfirmed as unconfirmed. 3. Add the emergency number only from an official source. 4. If the complaint involves someone held by police or in custody, show an 'Open a detention clock' button that starts a case with the story filled in. 5. The chat can draft a complaint letter for the chosen office, but must never say it has sent or filed anything. 6. Tests: names are replaced before Gemini; nothing is stored; the disclaimer is always shown; the custody case shows the clock button. Keep it small. Log it in BUILD_LOG.md as a new task.
+```
+
+**What the agent produced:**
+- `data/complaint_offices.json`: six offices with what they handle, how to complain, the address or email where one was found, the source URL, and the date checked. Status is `unconfirmed` for all six: no phone number is listed for any of them, because none was confirmed on an official page. The Police Complaints Response Unit link comes from a secondary source, and the file says so. The emergency number is 112, from the NCC (`ncc.gov.ng`). The NCC says 112 is still being rolled out, so the file says coverage in each state is not confirmed. An NHRC entry was removed: no source was checked for it.
+- `app/complaints.py`: the chat and the letter drafts. Names are replaced before anything goes to Gemini. The AI may name only offices from the file, by id. It is given no law text, so it cannot name a law. Replies and letters carry the notice. Letters always start with "DRAFT, NOT SENT". Nothing is written to the database, a file or a log.
+- `app/main.py`: `GET /complaints/offices`, `POST /complaints/chat` (the page sends the earlier messages with each turn), `POST /complaints/letter`.
+- `frontend/src/components/ComplaintChat.tsx`: a "Make a complaint" button on every screen. The panel keeps the chat only while it is open. Each office shows its status, source and date checked. The "Open a detention clock with this story" button appears only when the person may be held, and it fills the start screen with their messages and names.
+- `frontend/src/lib/complaints.ts`: the rule for showing the clock button, and the splitting of names and messages.
+- Translations of the chat text in all four languages (drafts, marked for native review).
+
+**What was not confirmed:** every office is marked unconfirmed, so no phone numbers are shown. The Kwara Chief Judge, the Kwara Police Command and the Kwara Ministry of Justice have no official contact page found. Coverage of 112 in Kwara is not confirmed. The Police Complaints Response Unit page was not opened.
+
+**How it was tested:**
+- `python -m pytest -q` (SQLite): **285 passed**. Local PostgreSQL 16: **283 passed, 2 skipped**.
+- The complaint tests (21) cover names replaced before Gemini in the message, the chat history and a letter (the check compares the whole payload); nothing stored (the database is not called, and no file is written); the disclaimer on every reply and letter, with and without a key; the custody flag from the words and from the model; invented offices dropped; every office has a source and an unconfirmed office has no phone; letters always marked as not sent; unknown office and language refused.
+- `npx vitest run`: **45 passed** (4 of them check the clock-button rule). `npx tsc --noEmit` and `npm run build`: pass.
+- Not checked in a browser, and no live Gemini call was made.
+
+**Result:** worked in tests. Needs a browser check and the offices' contacts confirmed by phone or on their official pages.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -1242,6 +1274,10 @@ The judges want to see that I checked the agent's work. Record each real mistake
 | Bug 3 | The branch for bugs 3, 5 and 6 was first made from `claude/extract-today`, which does not have the device-access work. The first edit matched the wrong number of lines. | Grep output did not match the expected count | Rebuilt the branch on `claude/case-device-access`, merged in PR #13's branch, and resolved the conflicts in `BUILD_LOG.md` and `frontend/dist`. |
 | Bug 1 | The frontend test mock in `src/api.test.ts` had a type error. Vitest did not report it; `npm run build` did, because it type-checks test files too. | `npm run build` after the change | Mock arguments typed. The same fix is needed on PR #17's branch. |
 | Bug 5 | `test_clock_defaults_today_to_the_server_date` checked the server's date, which this change removes. | Pytest, first run after the change | Test now checks the Lagos date with a fixed date. |
+| Complaint chat | `INSTRUCTIONS.format(...)` read the JSON example in the prompt as placeholders, so the first chat call failed. | Pytest, first run | Plain text replacement for the two placeholders. |
+| Complaint chat | The name test joined the payload's characters, so the check could never fail. | Reading the test before the run | Compares the whole payload. Checked that the redaction removes the name. |
+| Complaint chat | The sample letter's label replaced the "not sent" label. The sample chat reply had no notice. | Pytest, first run | The draft label always comes first; the notice is added to sample replies. |
+| Complaint chat | Offices were loaded with `useState` instead of `useEffect`. | Reading the component | Changed to an effect with a cleanup. |
 
 ## Testing summary
 
@@ -1307,3 +1343,4 @@ One line per task, added as work happens.
 | Fri 00:45 UTC | Forgotten code or PIN: shown once after saving, and a note on the open form; SMS left as demo; private key plan given (27 frontend tests passing) | worked in tests (frontend only) |
 | Fri 01:10 UTC | Offices to contact: three offices with sources, GET /contacts, shown on the action screen; no phone numbers invented (259 SQLite, 257 Postgres with 2 skipped, 27 frontend tests passing) | worked in tests; phones to confirm |
 | Fri 02:00 UTC | Whole site in Igbo, Hausa, Yorùbá and English: language picker, every screen, explanations translated with a check on the law quotes (264 SQLite, 262 Postgres with 2 skipped, 41 frontend tests passing) | worked in tests; drafts need native review; browser check still to do |
+| Fri 03:00 UTC | Complaint chat: anyone can describe a complaint; nothing stored; sourced offices (all unconfirmed); emergency 112 from the NCC; clock button for custody; letter drafts never sent (285 SQLite, 283 Postgres with 2 skipped, 45 frontend tests passing) | worked in tests; offices need confirming; browser check to do |

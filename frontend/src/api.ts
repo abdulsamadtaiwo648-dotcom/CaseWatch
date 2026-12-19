@@ -148,3 +148,45 @@ export const listVoices = () => request<{ voices: VoiceOption[] }>("/voice/voice
 // `voice` is optional: left out, YarnGPT's default voice is used.
 export const textToSpeech = (text: string, targetLanguage: VoiceLanguage, voice?: string) =>
   postJson<{ stream_url: string }>("/voice/tts", { text, target_language: targetLanguage, voice: voice || undefined });
+
+// --- complaints: nothing is saved on the server. The page keeps the chat and sends it back each time. ---
+
+export interface ComplaintOffice {
+  id: string;
+  name: string;
+  handles: string;
+  how: string;
+  address: string | null;
+  address_note?: string;
+  phone: string | null;
+  email?: string;
+  status: "confirmed" | "unconfirmed";
+  status_note: string;
+  source_url: string;
+  checked_on: string;
+}
+
+export interface ComplaintReply {
+  reply: string;
+  office_ids: string[];
+  offices: ComplaintOffice[];
+  custody: boolean;
+  label: string | null;
+  notice: string;
+}
+
+export interface ComplaintLetter {
+  letter: string;
+  sent: false;
+  label: string;
+  notice: string;
+}
+
+export const complaintOffices = () =>
+  request<{ note: string; emergency: { number: string; note: string; source_url: string }; offices: ComplaintOffice[] }>("/complaints/offices");
+
+export const complaintChat = (body: { message: string; history: { role: "person" | "assistant"; text: string }[]; names: string[]; lang: string }) =>
+  postJson<ComplaintReply>("/complaints/chat", body);
+
+export const complaintLetter = (body: { message: string; office_id: string; names: string[] }) =>
+  postJson<ComplaintLetter>("/complaints/letter", body);

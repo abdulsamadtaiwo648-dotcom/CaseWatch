@@ -10,7 +10,7 @@ from pathlib import Path
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from app import access, ai, drafting, explain, models, rules, seed, voice
+from app import access, ai, complaints, drafting, explain, models, privacy, rules, seed, voice
 
 app = FastAPI(title="CaseWatch")
 
@@ -316,6 +316,68 @@ def list_contacts() -> dict:
     with open(CONTACTS_PATH, encoding="utf-8") as handle:
         data = json.load(handle)
     return {"note": data["note"], "offices": data["offices"]}
+
+
+# --- complaints: anyone can describe a complaint. Nothing is saved on the server. ---
+
+COMPLAINT_LANGUAGES = tuple(explain.SITE_LANGUAGE_NAMES)
+
+
+class ComplaintTurn(BaseModel):
+    role: Literal["person", "assistant"]
+    text: str = Field(min_length=1, max_length=4000)
+
+
+class ComplaintChatIn(BaseModel):
+    message: str = Field(min_length=1, max_length=3000)
+    history: list[ComplaintTurn] = Field(default_factory=list, max_length=20)
+    names: list[str] = Field(default_factory=list, max_length=20, description="Names in the message. Replaced with codes before the AI sees them.")
+    lang: str = Field(default="en", max_length=4)
+
+
+class ComplaintLetterIn(BaseModel):
+    message: str = Field(min_length=1, max_length=3000)
+    office_id: str = Field(min_length=1, max_length=40)
+    names: list[str] = Field(default_factory=list, max_length=20)
+
+
+def _complaint_call(fn, *args):
+    """Run a complaint call and turn its failures into readable HTTP errors."""
+    try:
+        return fn(*args)
+    except ai.AIConfigError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except complaints.ComplaintError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except privacy.PrivacyError as exc:
+        # A name was still in the text after replacement. Nothing is sent in that case.
+        raise HTTPException(status_code=500, detail="the message could not be prepared safely; nothing was sent") from exc
+
+
+@app.get("/complaints/offices")
+def complaint_offices() -> dict:
+    """Where to take a complaint, with the source of each contact. Public: no key needed."""
+    data = complaints.load_offices()
+    return {"note": data["note"], "emergency": data["emergency"], "offices": data["offices"]}
+
+
+@app.post("/complaints/chat")
+def complaint_chat(body: ComplaintChatIn) -> dict:
+    """One turn of the complaint chat. The chat history is sent by the page each time; the server keeps nothing."""
+    if body.lang not in COMPLAINT_LANGUAGES:
+        raise HTTPException(status_code=422, detail=f"lang must be one of {', '.join(COMPLAINT_LANGUAGES)}")
+    history = [{"role": t.role, "text": t.text} for t in body.history]
+    result = _complaint_call(complaints.chat, body.message, history, body.names, body.lang)
+    result["offices"] = [complaints.office_by_id(i) for i in result["office_ids"]]
+    return result
+
+
+@app.post("/complaints/letter")
+def complaint_letter(body: ComplaintLetterIn) -> dict:
+    """A draft letter for one office. It is always marked as not sent."""
+    if complaints.office_by_id(body.office_id) is None:
+        raise HTTPException(status_code=422, detail="office_id is not one of the offices listed")
+    return _complaint_call(complaints.draft_letter, body.message, body.office_id, body.names)
 
 
 @app.get("/voice/voices")

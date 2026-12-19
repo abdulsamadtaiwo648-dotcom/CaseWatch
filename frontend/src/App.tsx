@@ -12,6 +12,7 @@ import ClockScreen from "./screens/ClockScreen";
 import LawScreen from "./screens/LawScreen";
 import ActionScreen from "./screens/ActionScreen";
 import CasesScreen from "./screens/CasesScreen";
+import ComplaintChat from "./components/ComplaintChat";
 
 export type Screen = "start" | "confirm" | "clock" | "law" | "action" | "cases";
 
@@ -249,6 +250,7 @@ export default function App() {
         </div>
         <BottomNav nav={nav} />
       </div>
+      <ComplaintChat onOpenClock={(story, typedNames) => { setStory(story); setNames(typedNames); setAttachment(""); go("start"); }} />
     </div>
   );
 }

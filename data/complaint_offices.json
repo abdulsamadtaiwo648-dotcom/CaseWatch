@@ -1,0 +1,87 @@
+{
+  "note": "Where to take a complaint. A contact is shown as confirmed only when an official page was checked. Anything else is marked unconfirmed and must be checked before you go or call. Checked 2026-12-19.",
+  "emergency": {
+    "number": "112",
+    "status": "official",
+    "note": "The National Communications Commission (NCC) lists 112 as the national emergency number, reachable 24 hours a day. Coverage in every state is still being rolled out, so if you are in danger, call 112 or go to the nearest police station.",
+    "source_url": "https://ncc.gov.ng/node/1397"
+  },
+  "offices": [
+    {
+      "id": "npf_cru",
+      "name": "Nigeria Police Force, Complaints Response Unit (CRU)",
+      "handles": "Misconduct by a police officer: harassment, false accusation, unlawful detention, demands for money.",
+      "how": "Write a petition to the CRU at Force Headquarters in Abuja, or to the nearest police command. The unit should finish its investigation within 21 days of receiving a complaint.",
+      "address": "Force Headquarters, Abuja, and each state police command",
+      "phone": null,
+      "status": "unconfirmed",
+      "status_note": "The complaint page was linked from a Transparency International post; it was not opened for this check. Confirm current phone numbers and channels there. Numbers reported in the news were not confirmed on an official page.",
+      "source_url": "https://npf.gov.ng/complaint22",
+      "checked_on": "2026-12-19"
+    },
+    {
+      "id": "pcc",
+      "name": "Public Complaints Commission",
+      "handles": "Complaints about government agencies and officials, including the police.",
+      "how": "Write or call the Commission's head office, or use the complaint form on its website.",
+      "address": "25 Aguiyi Ironsi Street, Maitama, Abuja",
+      "address_note": "Another listing gives Plot 424 Aguiyi Ironsi Street. Check which is current.",
+      "phone": null,
+      "email": "info@pcc.gov.ng",
+      "status": "unconfirmed",
+      "status_note": "The website gives the email and main line. The address differs between sources, so check the website before writing.",
+      "source_url": "https://pcc.gov.ng/faq/",
+      "checked_on": "2026-12-19"
+    },
+    {
+      "id": "kwara_police",
+      "name": "Kwara State Police Command",
+      "handles": "Complaints about police officers in Kwara State.",
+      "how": "Go to the command headquarters in Ilorin, or the nearest police station, and ask for the complaints desk. Keep a copy of what you hand in.",
+      "address": "Command headquarters, Ilorin",
+      "phone": null,
+      "status": "unconfirmed",
+      "status_note": "The command headquarters is in Ilorin. No street address or phone number was found on an official page.",
+      "source_url": "https://www.unilorin.edu.ng/?p=31015",
+      "checked_on": "2026-12-19"
+    },
+    {
+      "id": "kwara_chief_judge",
+      "name": "Chief Judge of Kwara State (High Court of Justice)",
+      "handles": "Complaints about court staff or delay in a case, and requests about court orders.",
+      "how": "Write to the Chief Judge through the High Court registry in Ilorin.",
+      "address": "High Court of Justice, Ilorin",
+      "address_note": "Two listings give different addresses: Lajorin Road, GRA, or Lanjorin Street, off Ahmadu Bello Way. The registry was damaged by fire in February 2024, so ask where it is working.",
+      "phone": null,
+      "status": "unconfirmed",
+      "status_note": "No official contact for the Chief Judge was found.",
+      "source_url": "https://www.finelib.com/listing/Kwara-State-High-Court-of-Justice/3316",
+      "checked_on": "2026-12-19"
+    },
+    {
+      "id": "kwara_justice",
+      "name": "Kwara State Ministry of Justice (Attorney-General)",
+      "handles": "Complaints about state officials or agencies, and questions about state law.",
+      "how": "Write to the Attorney-General at the ministry, which sits in the Governor's Office complex.",
+      "address": "Governor's Office complex, Ahmadu Bello Way, GRA, Ilorin",
+      "phone": null,
+      "email": "justice@kwarastate.gov.ng",
+      "status": "unconfirmed",
+      "status_note": "The address comes from several directory listings and the email from one listing that also lists other states. No official ministry page was found.",
+      "source_url": "https://www.finelib.com/listing/Attorney-General-Kwara-State/3263",
+      "checked_on": "2026-12-19"
+    },
+    {
+      "id": "lac_kwara",
+      "name": "Legal Aid Council of Nigeria, Kwara State office",
+      "handles": "Free legal help: a lawyer to advise and act for you.",
+      "how": "Visit the Kwara office or write to it. Bring the paper you have about the matter.",
+      "address": "Governor's Office, Ahmadu Bello Way, GRA, PO Box 4220, Ilorin",
+      "phone": null,
+      "status": "unconfirmed",
+      "status_note": "The address comes from a UNODC court-users guide, which has no date shown. No phone number was found.",
+      "source_url": "https://unodc.org/documents/nigeria/publications/courtusersguides/Court_User_Guide_Contacts_for_Court_Users_No_6_PRINT.pdf",
+      "checked_on": "2026-12-19"
+    }
+  ]
+}
