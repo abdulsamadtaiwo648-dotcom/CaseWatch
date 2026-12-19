@@ -69,6 +69,7 @@ export interface Transcription {
 }
 
 export interface Explanation {
+  language?: string; // the language of the explanation text; "en" when the translation was not used
   case_id: number;
   today: string;
   rule_id: string;

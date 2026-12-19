@@ -1181,6 +1181,40 @@ b  (option b: the agent looks up official sources for the contact list)
 
 ---
 
+### The whole website in Igbo, Hausa and Yorùbá (with English)
+
+**Time:** Fri 02:00 UTC
+
+**Prompt I gave the agent:**
+
+```
+Families choose Igbo, Hausa or Yoruba or English from the header, and the choice is kept on the device. It's separate from the Listen choice. Every screen moves into translation files, with English as the source. The AI explanations are translated too. Law quotes stay word for word in English, and the code checks that before showing a translation. My translations will be marked for a native-speaker check. Families shouldn't rely on them until a fluent speaker has reviewed them. start
+```
+
+**What the agent produced:**
+- `frontend/src/i18n/`: the language choice (saved on the device, English by default), the translator with `{values}`, a language context, and one translation file per part of the site: shared (`messages.ts`), start and flow (`flow.ts`), confirm (`confirm.ts`), clock and status labels (`clock.ts`), law and Listen (`law.ts`), action and offices (`action.ts`), cases (`cases.ts`).
+- Header: a language picker. Every screen, the navigation, the step bar, the footer, the status labels, the six clock steps and their summaries, the dates' wording and the errors on screen read their text from these files.
+- Explanations: `GET /cases/{id}/deadlines/{rule}/explain?lang=` asks Gemini for the explanation in the chosen language. Every phrase in double quotes in the translation must be found word for word in `/laws`. If a phrase is not found, the English explanation is shown with a note in that language. The notice "This is guidance, not legal advice." is kept in English in every language.
+- Tests: `src/i18n/messages.test.ts` checks that each translation has every English text, keeps the same `{placeholders}`, and has no empty text. `tests/test_explain.py` adds five tests for the translated explanation, including a translation that changes a law quote (falls back to English) and an unknown language (422).
+
+**Not translated (still English):**
+- The letter drafted for an office. It is sent to a court or an agency, so it stays in English.
+- The notes that come with the office contacts and the backend's warnings and labels, such as the scope note for the Act and the "unverified" note on a rule. They are in `data/contacts.json` and `app/`.
+- Month names: dates keep English abbreviations (Mar, Jun) in every language.
+
+**All Igbo, Hausa and Yorùbá texts are drafts written without a native-speaker review.** They are marked in each file. Families should not rely on them until a fluent speaker has checked them.
+
+**How it was tested:**
+- `python -m pytest -q` (SQLite): **264 passed**. Local PostgreSQL 16: **262 passed, 2 skipped**.
+- `npx vitest run`: **41 passed** (13 of them check the translations). `npx tsc --noEmit` and `npm run build`: pass.
+- Not checked in a browser, and no live Gemini call was made.
+
+**Result:** worked in tests. Needs a browser check and a native-speaker review.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -1272,3 +1306,4 @@ One line per task, added as work happens.
 | Fri 00:30 UTC | Day phrases become dates in code (yesterday, last week Monday, this week Monday); place of arrest and place held are saved; merged PR #13, Lagos-date and device branches (253 SQLite, 251 Postgres with 2 skipped, 27 frontend tests passing) | worked in tests; lost-device search not built |
 | Fri 00:45 UTC | Forgotten code or PIN: shown once after saving, and a note on the open form; SMS left as demo; private key plan given (27 frontend tests passing) | worked in tests (frontend only) |
 | Fri 01:10 UTC | Offices to contact: three offices with sources, GET /contacts, shown on the action screen; no phone numbers invented (259 SQLite, 257 Postgres with 2 skipped, 27 frontend tests passing) | worked in tests; phones to confirm |
+| Fri 02:00 UTC | Whole site in Igbo, Hausa, Yorùbá and English: language picker, every screen, explanations translated with a check on the law quotes (264 SQLite, 262 Postgres with 2 skipped, 41 frontend tests passing) | worked in tests; drafts need native review; browser check still to do |

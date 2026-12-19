@@ -1,15 +1,16 @@
 // Text and field definitions copied from the design, plus the fields the API needs.
 import type { Relation } from "../types";
 
+// Labels are message keys (see src/i18n), translated where they are shown.
 export const RELATIONS: [Relation, string][] = [
-  ["family", "Family"],
-  ["friend", "Friend"],
-  ["lawyer", "Lawyer / law clinic"],
-  ["ngo", "NGO"],
-  ["myself", "Myself"],
+  ["family", "relation.family"],
+  ["friend", "relation.friend"],
+  ["lawyer", "relation.lawyer"],
+  ["ngo", "relation.ngo"],
+  ["myself", "relation.myself"],
 ];
 
-export const STEP_NAMES = ["Tell your story", "Check the details", "Understand the law", "Get help"] as const;
+export const STEP_NAMES = ["step.1", "step.2", "step.3", "step.4"] as const; // message keys, translated on screen
 
 // Made-up sample story from the design. The backend has a matching sample answer for it.
 export const SAMPLE_STORY = "Police arrest my brother Monday night for Tanke. Dem never carry am go court.";
@@ -43,10 +44,10 @@ export const EMPTY_DETAILS: Details = {
 };
 
 export const FIELD_HELP: Partial<Record<keyof Details, string>> = {
-  arrest: "When the person was first taken into custody. Only enter a date you know.",
-  charge: "What the police say the person is accused of, if they’ve told you.",
-  remand: "The date a court ordered the person to be kept in custody.",
-  court: "The date the person is expected back in court.",
+  arrest: "help.arrest",
+  charge: "help.charge",
+  remand: "help.remand",
+  court: "help.court",
 };
 
-export const ANSWER_LABELS: [Answer, string][] = [["yes", "Yes"], ["no", "No"], ["unknown", "Not sure"]];
+export const ANSWER_LABELS: [Answer, string][] = [["yes", "answer.yes"], ["no", "answer.no"], ["unknown", "answer.unknown"]];

@@ -1,0 +1,58 @@
+// Translations for the law screen and Listen. Law quotes are never translated: they stay word for word
+// in English. Drafts for native review.
+import type { Messages, SiteLanguage } from "./core";
+
+export const LAW: Record<SiteLanguage, Messages> = {
+  en: {
+    "law.noCase": "No case yet.",
+    "law.back": "Back to clock",
+    "law.title": "What the law says",
+    "law.plain": "In plain language",
+    "law.excerpt": "Excerpt from the law",
+    "law.listenIn": "Listen in",
+    "law.voice": "Voice",
+    "law.defaultVoice": "Default voice",
+    "law.preparing": "Preparing…",
+    "law.listen": "Listen",
+    "law.next": "What can I do?",
+  },
+  ig: {
+    "law.noCase": "Enweghị ikpe ka.",
+    "law.back": "Laghachi na oge ijide",
+    "law.title": "Gịnị ka iwu kwuru",
+    "law.plain": "N'asụsụ dị mfe",
+    "law.excerpt": "Akụkụ si n'iwu",
+    "law.listenIn": "Gee ntị n'asụsụ",
+    "law.voice": "Olu",
+    "law.defaultVoice": "Olu ndabere",
+    "law.preparing": "Na-akwadebe…",
+    "law.listen": "Gee ntị",
+    "law.next": "Gịnị ka m ga-eme?",
+  },
+  ha: {
+    "law.noCase": "Babu shari'a tukuna.",
+    "law.back": "Koma zuwa agogo",
+    "law.title": "Abin da doka ta ce",
+    "law.plain": "A harshe mai sauƙi",
+    "law.excerpt": "Wani ɓangare daga doka",
+    "law.listenIn": "Saurara cikin",
+    "law.voice": "Murya",
+    "law.defaultVoice": "Muryar tsoho",
+    "law.preparing": "Ana shiryawa…",
+    "law.listen": "Saurara",
+    "law.next": "Me zan iya yi?",
+  },
+  yo: {
+    "law.noCase": "Kò sí ẹjọ́ síbẹ̀.",
+    "law.back": "Padà sí aago",
+    "law.title": "Ohun tí òfin sọ",
+    "law.plain": "Ní èdè tó rọrùn",
+    "law.excerpt": "Àyọkà látinú òfin",
+    "law.listenIn": "Tẹ́tí sí ní",
+    "law.voice": "Ohùn",
+    "law.defaultVoice": "Ohùn àìyípadà",
+    "law.preparing": "À ń pèsè…",
+    "law.listen": "Tẹ́tí sí i",
+    "law.next": "Kí ni mo lè ṣe?",
+  },
+};

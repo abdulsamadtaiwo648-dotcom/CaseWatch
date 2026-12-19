@@ -123,8 +123,9 @@ export const openCase = (caseCode: string, pin: string) =>
 export const getClock = (caseId: number, signal?: AbortSignal) =>
   request<Clock>(`/cases/${caseId}/clock`, { signal });
 
-export const getExplanation = (caseId: number, ruleId: string) =>
-  request<Explanation>(`/cases/${caseId}/deadlines/${encodeURIComponent(ruleId)}/explain`);
+// The explanation in the chosen site language. The law quote is always in English.
+export const getExplanation = (caseId: number, ruleId: string, lang: string = "en") =>
+  request<Explanation>(`/cases/${caseId}/deadlines/${encodeURIComponent(ruleId)}/explain?lang=${lang}`);
 
 export const draftRequest = (caseId: number, ruleId: string | null) =>
   postJson<Draft>(`/cases/${caseId}/actions/draft`, ruleId ? { rule_id: ruleId } : {});

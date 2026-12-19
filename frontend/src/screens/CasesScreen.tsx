@@ -1,9 +1,10 @@
 // My cases: GET /cases lists the saved sample cases. Each case's clock (GET /cases/{id}/clock) gives its label.
 import { useEffect, useState, type FormEvent } from "react";
+import { useT } from "../i18n";
 import { getClock, listCases, openCase } from "../api";
 import Icon from "../components/Icon";
 import Chip from "../components/Chip";
-import { buildMilestones } from "../lib/milestones";
+import { buildMilestones, englishT } from "../lib/milestones";
 import { isClinicHelper } from "../lib/clinic";
 import { STATUS_ORDER_FOR_CASES } from "../lib/status";
 import type { Clock, SavedCase } from "../types";
@@ -33,6 +34,7 @@ export default function CasesScreen({ onOpen, onStart }: Props) {
   const [openPin, setOpenPin] = useState("");
   const [openError, setOpenError] = useState("");
   const [opening, setOpening] = useState(false);
+  const { t } = useT();
 
   useEffect(() => {
     let cancelled = false;
@@ -44,7 +46,7 @@ export default function CasesScreen({ onOpen, onStart }: Props) {
         const built = cases.map((kase, i) => {
           const result = clocks[i];
           const clock = result.status === "fulfilled" ? result.value : null;
-          const statuses = buildMilestones(kase, clock).map((v) => v.status);
+          const statuses = buildMilestones(kase, clock, englishT).map((v) => v.status);
           const worst = STATUS_ORDER_FOR_CASES.find((s) => statuses.includes(s)) ?? "Not started";
           return { kase, clock, worst };
         });
@@ -80,22 +82,24 @@ export default function CasesScreen({ onOpen, onStart }: Props) {
   return (
     <section className={`${card} p-4 sm:p-7`} aria-labelledby="cases-title">
       {rows.some((row) => isClinicHelper(row.kase.helper_relation)) && (
-        <p className="mb-2 text-sm font-bold tracking-[.095em] text-[#146766] uppercase">Clinic workspace</p>
+        <p className="mb-2 text-sm font-bold tracking-[.095em] text-[#146766] uppercase">{t("cases.clinic")}</p>
       )}
-      <h1 id="cases-title" tabIndex={-1} className="text-[28px] leading-[1.22] font-bold tracking-[-.035em] outline-none lg:text-[32px]">My cases</h1>
-      <p className="mt-2 text-base leading-relaxed text-muted">The most urgent cases are listed first. Each label shows that case’s most urgent step. Select a case to open its clock.</p>
+      <h1 id="cases-title" tabIndex={-1} className="text-[28px] leading-[1.22] font-bold tracking-[-.035em] outline-none lg:text-[32px]">{t("cases.title")}</h1>
+      <p className="mt-2 text-base leading-relaxed text-muted">{t("cases.intro")}</p>
       {error && <p role="alert" className="mt-4 font-semibold text-[#af151b]">{error}</p>}
-      {loading && <p className="mt-4 text-base text-muted">Loading cases…</p>}
-      {!loading && rows.length === 0 && <p className="mt-4 text-base text-muted">No saved cases yet.</p>}
+      {loading && <p className="mt-4 text-base text-muted">{t("cases.loading")}</p>}
+      {!loading && rows.length === 0 && <p className="mt-4 text-base text-muted">{t("cases.none")}</p>}
       {rows.length > 0 && (
         <div className="mt-5 divide-y divide-line rounded-xl border border-line">
           {rows.map(({ kase, clock, worst }) => (
             <button key={kase.id} type="button" onClick={() => onOpen(kase.id)}
               className="flex min-h-20 w-full flex-wrap items-center justify-between gap-2 rounded-[inherit] px-3 py-3 text-left hover:bg-[#f1f7f4] sm:px-4">
               <span className="min-w-0">
-                <span className="block text-sm font-bold text-[#146766]">{kase.case_code} <span className="font-medium text-muted">· Sample</span></span>
+                <span className="block text-sm font-bold text-[#146766]">{kase.case_code} <span className="font-medium text-muted">· {t("cases.sample")}</span></span>
                 <span className="block text-base text-muted">
-                  {clock?.days_in_custody != null ? `${clock.days_in_custody} days in custody` : "Arrest date not confirmed"}
+                  {clock?.days_in_custody != null
+                    ? t("cases.inCustody", { days: t(clock.days_in_custody === 1 ? "unit.day" : "unit.days", { n: clock.days_in_custody }) })
+                    : t("clock.arrestNotConfirmed")}
                 </span>
               </span>
               <Chip status={worst} />
@@ -104,24 +108,24 @@ export default function CasesScreen({ onOpen, onStart }: Props) {
         </div>
       )}
       <form onSubmit={openOnThisDevice} className="mt-6 rounded-xl border border-line p-4" aria-labelledby="open-title">
-        <h2 id="open-title" className="text-lg font-bold">Open a case saved on another phone</h2>
-        <p className="mt-1 text-sm text-muted">Enter the case code and the PIN that were written down when the case was saved.</p>
+        <h2 id="open-title" className="text-lg font-bold">{t("cases.openTitle")}</h2>
+        <p className="mt-1 text-sm text-muted">{t("cases.openHelp")}</p>
         <p className="mt-2 rounded-lg bg-[#fff6e2] p-3 text-sm">
-          <strong>Forgot the code or the PIN?</strong> They were shown once, when the case was saved, so check the paper where they were written. If both are lost, this case cannot be opened on a new phone.
+          <strong>{t("cases.forgotStrong")}</strong> {t("cases.forgotText")}
         </p>
-        <label htmlFor="open-code" className="mt-3 mb-1.5 block text-base font-semibold">Case code</label>
+        <label htmlFor="open-code" className="mt-3 mb-1.5 block text-base font-semibold">{t("cases.code")}</label>
         <input id="open-code" value={openCode} onChange={(e) => setOpenCode(e.target.value)} placeholder="KW-0001"
           autoComplete="off" className={`${field} min-w-0`} />
-        <label htmlFor="open-pin" className="mt-3 mb-1.5 block text-base font-semibold">PIN</label>
+        <label htmlFor="open-pin" className="mt-3 mb-1.5 block text-base font-semibold">{t("cases.pin")}</label>
         <input id="open-pin" type="password" inputMode="numeric" autoComplete="off" maxLength={6}
           value={openPin} onChange={(e) => setOpenPin(e.target.value.replace(/\D/g, ""))} className={`${field} min-w-0`} />
         <button type="submit" className={`${primary} mt-4`} disabled={opening || !openCode.trim() || !/^\d{4,6}$/.test(openPin)}>
-          Open case
+          {t("cases.openButton")}
         </button>
         {openError && <p role="alert" className="mt-3 font-semibold text-[#af151b]">{openError}</p>}
       </form>
 
-      <button type="button" className={`${primary} mt-5`} onClick={onStart}><Icon name="plus" />Start a case</button>
+      <button type="button" className={`${primary} mt-5`} onClick={onStart}><Icon name="plus" />{t("cases.start")}</button>
     </section>
   );
 }

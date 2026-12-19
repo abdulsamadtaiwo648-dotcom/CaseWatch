@@ -202,7 +202,8 @@ def case_clock(case_id: int, today: Optional[date] = None, device: str = Depends
 
 
 @app.get("/cases/{case_id}/deadlines/{rule_id}/explain")
-def explain_deadline(case_id: int, rule_id: str, today: Optional[date] = None, device: str = Depends(require_device)) -> dict:
+def explain_deadline(case_id: int, rule_id: str, today: Optional[date] = None, lang: str = "en",
+                     device: str = Depends(require_device)) -> dict:
     """Plain-English explanation of one deadline, quoting only text from /laws.
     If the law text is not in /laws, say so instead of answering."""
     conn = _open_db()
@@ -221,8 +222,10 @@ def explain_deadline(case_id: int, rule_id: str, today: Optional[date] = None, d
     if rule is None or result is None:
         raise HTTPException(status_code=404, detail="this deadline does not apply to this case")
 
+    if lang not in explain.SITE_LANGUAGE_NAMES:
+        raise HTTPException(status_code=422, detail=f"lang must be one of {', '.join(explain.SITE_LANGUAGE_NAMES)}")
     try:
-        body = explain.explain_rule(rule, result, check_day)
+        body = explain.explain_rule(rule, result, check_day, lang)
     except ai.AIConfigError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except explain.ExplainError as exc:
