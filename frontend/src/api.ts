@@ -101,6 +101,21 @@ export const createCase = (caseBody: NewCase) => postJson<SavedCase>("/cases", c
 
 export const listCases = () => request<{ cases: SavedCase[] }>("/cases");
 
+export interface Office {
+  id: string;
+  type: "court" | "police" | "correctional";
+  name: string;
+  address: string | null;
+  address_note: string;
+  phone: string | null;
+  phone_note: string;
+  source_url: string;
+  verified_on: string;
+}
+
+// Courts, the Correctional Service and police. Addresses are from public sources; phones are empty until confirmed.
+export const listContacts = () => request<{ note: string; offices: Office[] }>("/contacts");
+
 // Opens a case saved on another device, with its case code and PIN.
 export const openCase = (caseCode: string, pin: string) =>
   postJson<SavedCase>("/cases/open", { case_code: caseCode, pin });

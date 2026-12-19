@@ -1,5 +1,6 @@
 """FastAPI app and routes."""
 
+import json
 from datetime import date, datetime, timezone
 from typing import Literal, Optional
 
@@ -301,6 +302,17 @@ def list_sent_requests(case_id: int, device: str = Depends(require_device)) -> d
 def voice_status() -> dict:
     """Tells the page whether to show the voice buttons. Returns no key and no key details."""
     return {"enabled": voice.voice_enabled()}
+
+
+CONTACTS_PATH = Path(__file__).resolve().parent.parent / "data" / "contacts.json"
+
+
+@app.get("/contacts")
+def list_contacts() -> dict:
+    """Courts, the Correctional Service and police offices, from data/contacts.json. Public: no key needed."""
+    with open(CONTACTS_PATH, encoding="utf-8") as handle:
+        data = json.load(handle)
+    return {"note": data["note"], "offices": data["offices"]}
 
 
 @app.get("/voice/voices")
