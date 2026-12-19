@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { getClock, getVoiceStatus, listCases } from "./api";
 import type { Clock, Extraction, Relation, SavedCase } from "./types";
 import { AID_URL, BottomNav, Footer, Header, Sidebar, type NavItem } from "./components/Chrome";
+import { useT } from "./i18n";
 import { EMPTY_DETAILS, SAMPLE_STORY, type Details } from "./lib/content";
 import StartScreen from "./screens/StartScreen";
 import ConfirmScreen from "./screens/ConfirmScreen";
@@ -11,12 +12,14 @@ import ClockScreen from "./screens/ClockScreen";
 import LawScreen from "./screens/LawScreen";
 import ActionScreen from "./screens/ActionScreen";
 import CasesScreen from "./screens/CasesScreen";
+import ComplaintChat from "./components/ComplaintChat";
 
 export type Screen = "start" | "confirm" | "clock" | "law" | "action" | "cases";
 
 const STEP_OF: Partial<Record<Screen, number>> = { start: 1, confirm: 2, law: 3, action: 4 };
+// Message keys for the header title of each screen.
 const TITLE_OF: Record<Screen, string> = {
-  start: "Start a case", confirm: "Start a case", clock: "Detention clock", law: "Detention clock", action: "Detention clock", cases: "My cases",
+  start: "nav.start", confirm: "nav.start", clock: "nav.clock", law: "nav.clock", action: "nav.clock", cases: "nav.cases",
 };
 
 const CASE_ID_KEY = "cw_case_id";
@@ -47,6 +50,7 @@ function screenFromHash(): Screen {
 }
 
 export default function App() {
+  const { t } = useT();
   const [screen, setScreen] = useState<Screen>(screenFromHash);
   const [prior, setPrior] = useState<Screen>("clock");
   const [voiceEnabled, setVoiceEnabled] = useState(false);
@@ -156,6 +160,7 @@ export default function App() {
     setDetails({
       ...EMPTY_DETAILS,
       arrest: result.fields.arrest_date ?? "",
+      placeOfArrest: result.fields.place_of_arrest ?? "",
       place: result.fields.place_held ?? "",
       charge: result.fields.charge ?? "",
       remand: result.fields.remand_order_date ?? "",
@@ -165,9 +170,9 @@ export default function App() {
   }
 
   const nav: NavItem[] = [
-    { title: "Start a case", icon: "plus", active: screen === "start" || screen === "confirm", action: startNew },
-    { title: "Detention clock", icon: "clock", active: ["clock", "law", "action"].includes(screen), action: () => kase && go("clock") },
-    { title: "My cases", icon: "folder", active: screen === "cases", action: () => go("cases") },
+    { title: t("nav.start"), icon: "plus", active: screen === "start" || screen === "confirm", action: startNew },
+    { title: t("nav.clock"), icon: "clock", active: ["clock", "law", "action"].includes(screen), action: () => kase && go("clock") },
+    { title: t("nav.cases"), icon: "folder", active: screen === "cases", action: () => go("cases") },
   ];
 
   const step = STEP_OF[screen];
@@ -176,7 +181,7 @@ export default function App() {
     <div className="mx-auto min-h-screen lg:grid lg:grid-cols-[232px_minmax(0,1fr)] xl:grid-cols-[252px_minmax(0,1fr)]">
       <Sidebar nav={nav} onBrand={startNew} />
       <div className="min-w-0">
-        <Header current={TITLE_OF[screen]} onBrand={startNew} />
+        <Header current={t(TITLE_OF[screen])} onBrand={startNew} />
         <div className="mx-auto grid max-w-[1176px] items-start gap-6 px-4 pt-5 pb-8 sm:px-7 lg:grid-cols-[minmax(0,1fr)_240px] lg:gap-6 lg:pt-8 xl:grid-cols-[minmax(0,1fr)_300px] xl:gap-8 xl:px-10">
           <main className="min-w-0" id="main">
             {screen === "start" && (
@@ -239,40 +244,43 @@ export default function App() {
             {screen === "cases" && <CasesScreen onOpen={openCase} onStart={startNew} />}
             <Footer />
           </main>
-          <aside aria-label="About CaseWatch" className="hidden space-y-4 lg:block">
+          <aside aria-label={t("app.aboutAria")} className="hidden space-y-4 lg:block">
             <AboutPanel onSample={() => { setCaseId(null); setKase(null); startNew(); setStory(SAMPLE_STORY); }} />
           </aside>
         </div>
         <BottomNav nav={nav} />
       </div>
+      <ComplaintChat onOpenClock={(story, typedNames) => { setStory(story); setNames(typedNames); setAttachment(""); go("start"); }} />
     </div>
   );
 }
 
 // The design's side panel: how the clock works and the demo note.
 function AboutPanel({ onSample }: { onSample: () => void }) {
+  const { t } = useT();
+  const steps = ["about.s1", "about.s2", "about.s3"];
   return (
     <>
       <section className="overflow-hidden rounded-2xl border border-[#d2e4df] bg-[#eaf4f0] p-5 xl:p-6">
-        <div className="text-sm font-bold tracking-[.095em] text-[#236b60] uppercase">The detention clock</div>
-        <h2 className="text-[22px] leading-tight font-bold tracking-[-.025em]">What happens next?</h2>
+        <div className="text-sm font-bold tracking-[.095em] text-[#236b60] uppercase">{t("about.heading")}</div>
+        <h2 className="text-[22px] leading-tight font-bold tracking-[-.025em]">{t("about.title")}</h2>
         <ol className="mt-3 space-y-2.5 text-base text-[#3b5a58]">
-          {["Check the details from your story.", "See time in custody and dates to check.", "Find legal aid and draft a message."].map((text, i) => (
-            <li key={text} className="flex items-start gap-2.5 leading-snug">
-              <span className="grid size-6 shrink-0 place-items-center rounded-full bg-[#d9ebe5] text-sm font-bold text-[#225c53]">{i + 1}</span>{text}
+          {steps.map((key, i) => (
+            <li key={key} className="flex items-start gap-2.5 leading-snug">
+              <span className="grid size-6 shrink-0 place-items-center rounded-full bg-[#d9ebe5] text-sm font-bold text-[#225c53]">{i + 1}</span>{t(key)}
             </li>
           ))}
         </ol>
         <button className="mt-2 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-[#096c6b] underline-offset-4 hover:underline" onClick={onSample}>
-          Try a sample story
+          {t("about.sample")}
         </button>
       </section>
       <section className="flex items-start gap-3 rounded-2xl border border-line bg-white p-4 xl:p-5">
         <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[#eef3f3] text-[#3d6765]">i</span>
         <div>
-          <h2 className="text-base font-bold">About this demo</h2>
-          <p className="mt-1 text-base leading-snug text-muted">Use made-up details. Cases are saved on the server as samples only.</p>
-          <a href={AID_URL} target="_blank" rel="noreferrer" className="mt-2 inline-block text-sm font-semibold text-[#096c6b]">Get free legal aid</a>
+          <h2 className="text-base font-bold">{t("about.demoTitle")}</h2>
+          <p className="mt-1 text-base leading-snug text-muted">{t("about.demoText")}</p>
+          <a href={AID_URL} target="_blank" rel="noreferrer" className="mt-2 inline-block text-sm font-semibold text-[#096c6b]">{t("legalAid")}</a>
         </div>
       </section>
     </>

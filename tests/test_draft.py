@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from app import ai, drafting, explain, models, rules
 from app.main import app
 
-client = TestClient(app)
+client = TestClient(app, headers={"X-Device-Key": "test-device-key-0001"})
 RULES = {r["id"]: r for r in rules.load_rules()}
 
 
@@ -67,8 +67,7 @@ def stub_gemini(monkeypatch):
 
 
 def _case_id(code="SAMPLE-DRAFT-1", **overrides):
-    # capital_offence False makes the police bail deadline (section 30) apply; it is passed by 10 March.
-    body = {"case_code": code, "custody_status": "custody", "arrest_date": "2026-03-03", "capital_offence": False}
+    body = {"case_code": code, "custody_status": "custody", "pin": "1234", "arrest_date": "2026-03-03", "capital_offence": False}
     body.update(overrides)
     return client.post("/cases", json=body).json()["id"]
 

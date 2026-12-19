@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from app import ai, explain, models, rules
 from app.main import app
 
-client = TestClient(app)
+client = TestClient(app, headers={"X-Device-Key": "test-device-key-0001"})
 TODAY = "2026-03-10"
 RULES = {r["id"]: r for r in rules.load_rules()}
 
@@ -60,7 +60,7 @@ def stub_gemini(monkeypatch):
 
 
 def _case(**overrides):
-    body = {"case_code": "SAMPLE-EXPLAIN-1", "custody_status": "custody", "arrest_date": "2026-03-03"}
+    body = {"case_code": "SAMPLE-EXPLAIN-1", "custody_status": "custody", "pin": "1234", "arrest_date": "2026-03-03"}
     body.update(overrides)
     return body
 
@@ -193,3 +193,53 @@ def test_missing_gemini_model_uses_the_default_model(stub_gemini, monkeypatch):
     stub = stub_gemini(_reply("Section 15 says the arrest must be recorded within 48 hours."))
     _explain(_case_id(), "acja_s15_2_arrest_recorded")
     assert stub.calls[0]["model"] == ai.DEFAULT_GEMINI_MODEL
+
+
+# --- the explanation in the family's language; the law quote stays in English -------
+
+def test_the_explanation_is_asked_for_in_the_chosen_language(stub_gemini):
+    stub = stub_gemini(_reply("Section 15 ya bu iwu: a ga-edekọ ijide n'ime awa 48."))
+    case_id = _case_id()
+    data = client.get(f"/cases/{case_id}/deadlines/acja_s15_2_arrest_recorded/explain",
+                      params={"today": TODAY, "lang": "ig"}).json()
+    assert data["explanation_source"] == "gemini"
+    assert data["language"] == "ig"
+    assert "Write the explanation in Igbo" in str(stub.calls[0]["contents"])
+    assert data["explanation"].endswith("This is guidance, not legal advice.")
+
+
+def test_a_translation_that_keeps_the_law_quote_is_shown(stub_gemini):
+    quote = RULES["acja_s15_2_arrest_recorded"]["quote"]
+    stub_gemini(_reply(f'Section 15 Hausa: "{quote}"'))
+    case_id = _case_id()
+    data = client.get(f"/cases/{case_id}/deadlines/acja_s15_2_arrest_recorded/explain",
+                      params={"today": TODAY, "lang": "ha"}).json()
+    assert data["language"] == "ha"
+    assert not any(w == explain.TRANSLATION_NOTE["ha"] for w in data["warnings"])
+    assert quote in data["explanation"]
+
+
+def test_a_translation_that_changes_the_law_quote_falls_back_to_english(stub_gemini):
+    stub_gemini(_reply('Section 15: "the police may keep the person forever without a court"'))
+    case_id = _case_id()
+    data = client.get(f"/cases/{case_id}/deadlines/acja_s15_2_arrest_recorded/explain",
+                      params={"today": TODAY, "lang": "yo"}).json()
+    assert data["language"] == "en"
+    assert any("ìtumọ̀" in w or "àlàyé" in w for w in data["warnings"])
+    assert data["explanation_source"] == "gemini"
+
+
+def test_english_is_the_default_and_asks_for_no_translation(stub_gemini):
+    stub = stub_gemini(_reply("Section 15 says the arrest must be recorded within 48 hours."))
+    case_id = _case_id()
+    data = _explain(case_id, "acja_s15_2_arrest_recorded").json()
+    assert data["language"] == "en"
+    assert not any("Write the explanation in" in str(part) for part in stub.calls[0]["contents"])
+
+
+def test_an_unknown_language_is_refused(stub_gemini):
+    stub_gemini(_reply("Section 15 says the arrest must be recorded within 48 hours."))
+    case_id = _case_id()
+    response = client.get(f"/cases/{case_id}/deadlines/acja_s15_2_arrest_recorded/explain",
+                          params={"today": TODAY, "lang": "fr"})
+    assert response.status_code == 422

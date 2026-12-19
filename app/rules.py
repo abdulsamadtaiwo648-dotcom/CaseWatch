@@ -17,10 +17,23 @@ from __future__ import annotations
 
 import calendar
 import json
+import re
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Optional
+from zoneinfo import ZoneInfo
+
+NIGERIA = ZoneInfo("Africa/Lagos")
+
+
+def lagos_today(now: Optional[datetime] = None) -> date:
+    """Today's date in Nigeria (Africa/Lagos, UTC+1).
+
+    Vercel runs in UTC, so the server's own date is a day behind for the hours
+    after midnight in Lagos. `now` is for tests; it must be timezone-aware."""
+    moment = now if now is not None else datetime.now(NIGERIA)
+    return moment.astimezone(NIGERIA).date()
 
 RULES_PATH = Path(__file__).resolve().parent.parent / "rules.json"
 DUE_SOON_DAYS = 7
@@ -181,3 +194,89 @@ def days_overdue(result: DeadlineResult) -> int:
     if result.status == PASSED and result.days_left is not None:
         return -result.days_left
     return 0
+
+
+# --- day phrases in a story: "yesterday", "last week Monday", "Monday night" -------------
+# The AI never works out dates. It leaves these phrases as they are, and this code turns them
+# into dates from today's date (Africa/Lagos), so every date can be checked.
+
+WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+_WEEKDAY = "(" + "|".join(WEEKDAYS) + ")"
+_NUMBER_WORDS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+                 "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
+_PART_OF_DAY = r"(?: (?:night|morning|afternoon|evening))?"
+_PASSED = r"(?: (?:wey pass|pass))?"
+
+# Each phrase form, most specific first. Matched against the whole phrase, lower case.
+_RESOLVE_FORMS = [
+    (re.compile(r"(today|this morning|this afternoon|this evening)"), "today"),
+    (re.compile(r"(yesterday|last night)"), "yesterday"),
+    (re.compile(r"(\d+|" + "|".join(_NUMBER_WORDS) + r") days? ago"), "days_ago"),
+    (re.compile(r"(this|last) week " + _WEEKDAY + _PART_OF_DAY), "week_day"),
+    (re.compile(r"last " + _WEEKDAY + _PART_OF_DAY), "last_day"),
+    (re.compile(_WEEKDAY + _PART_OF_DAY + _PASSED), "day"),
+]
+
+# Finds candidate phrases inside a story. Only phrases that resolve are used.
+PHRASE_FINDER = re.compile(
+    r"\b(today|this morning|this afternoon|this evening|yesterday|last night"
+    r"|\d+ days? ago|(?:this|last) week " + _WEEKDAY + r"|last " + _WEEKDAY + r"|" + _WEEKDAY + r")"
+    r"(?: (?:night|morning|afternoon|evening))?(?: (?:wey pass|pass))?\b",
+    re.IGNORECASE,
+)
+
+
+def monday_of_week(day: date) -> date:
+    """The Monday of the week that `day` falls in (weeks start on Monday)."""
+    return day - timedelta(days=day.weekday())
+
+
+def most_recent_weekday(today: date, weekday: int) -> date:
+    """The most recent day with this weekday (0 = Monday) before `today`. Never today itself."""
+    days_back = (today.weekday() - weekday) % 7 or 7
+    return today - timedelta(days=days_back)
+
+
+def resolve_day_phrase(phrase: str, today: date) -> Optional[date]:
+    """Turn one day phrase into a date, counting from `today`. None if the phrase is not understood."""
+    text = " ".join(phrase.lower().split())
+    for pattern, kind in _RESOLVE_FORMS:
+        match = pattern.fullmatch(text)
+        if not match:
+            continue
+        if kind == "today":
+            return today
+        if kind == "yesterday":
+            return today - timedelta(days=1)
+        if kind == "days_ago":
+            count = match.group(1)
+            number = int(count) if count.isdigit() else _NUMBER_WORDS[count]
+            return today - timedelta(days=number)
+        if kind == "week_day":
+            which, weekday = match.group(1), WEEKDAYS.index(match.group(2))
+            week_start = monday_of_week(today) - timedelta(days=7 if which == "last" else 0)
+            return week_start + timedelta(days=weekday)
+        if kind == "last_day":
+            return most_recent_weekday(today, WEEKDAYS.index(match.group(1)))
+        if kind == "day":
+            return most_recent_weekday(today, WEEKDAYS.index(match.group(1)))
+    return None
+
+
+_ARREST_WORDS = re.compile(r"\b(arrest|arrested|arrests|pick|picked|carry|carried)\b", re.IGNORECASE)
+
+
+def find_arrest_day(story: str, today: date) -> Optional[tuple[str, date]]:
+    """The day phrase that gives the arrest date, as (phrase, date), or None.
+
+    Looks first in sentences that mention an arrest, so "court on Thursday" does not
+    replace "arrested on Monday night". Returns only the first phrase that resolves."""
+    sentences = [s for s in re.split(r"[.;!?\n]+", story) if s.strip()]
+    about_arrest = [s for s in sentences if _ARREST_WORDS.search(s)]
+    for block in about_arrest + [story]:
+        for match in PHRASE_FINDER.finditer(block):
+            found = resolve_day_phrase(match.group(0), today)
+            if found is not None:
+                return match.group(0), found
+    return None
+

@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from app import models, rules
 from app.main import app
 
-client = TestClient(app)
+client = TestClient(app, headers={"X-Device-Key": "test-device-key-0001"})
 
 
 @pytest.fixture(autouse=True)
@@ -22,7 +22,7 @@ def temp_db(tmp_path, monkeypatch):
 def _body(**overrides):
     body = {
         "case_code": "SAMPLE-API-1",
-        "custody_status": "custody",
+        "custody_status": "custody", "pin": "1234",
         "arrest_date": "2026-03-03",
     }
     body.update(overrides)
@@ -110,10 +110,11 @@ def test_clock_omits_rules_that_do_not_apply():
     assert "acja_s296_remand_14_days" not in rule_ids      # no remand order yet
 
 
-def test_clock_defaults_today_to_the_server_date():
+def test_clock_defaults_today_to_the_lagos_date(monkeypatch):
+    monkeypatch.setattr(rules, "lagos_today", lambda now=None: date(2026, 12, 18))
     case_id = client.post("/cases", json=_body()).json()["id"]
     data = client.get(f"/cases/{case_id}/clock").json()
-    assert data["today"] == date.today().isoformat()
+    assert data["today"] == "2026-12-18"
 
 
 def test_clock_with_no_arrest_date_reports_unknown():

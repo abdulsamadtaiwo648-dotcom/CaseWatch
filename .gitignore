@@ -1,6 +1,6 @@
 # Secrets: never commit
 .env
-
+.env.development.local
 # Python
 __pycache__/
 *.py[cod]
@@ -22,3 +22,6 @@ keys.txt
 
 # Frontend build output and packages
 frontend/node_modules/
+
+# Local environment files pulled from Vercel or written by hand: they hold secrets
+.env*.local

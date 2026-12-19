@@ -1,3 +1,4 @@
+import os
 """Tests for the helper relation on cases, the database migration, and the served screens.
 Every name, code and date here is made up."""
 
@@ -10,7 +11,7 @@ from fastapi.testclient import TestClient
 from app import models
 from app.main import app
 
-client = TestClient(app)
+client = TestClient(app, headers={"X-Device-Key": "test-device-key-0001"})
 
 
 @pytest.fixture(autouse=True)
@@ -20,7 +21,7 @@ def temp_db(tmp_path, monkeypatch):
 
 
 def _body(code="SAMPLE-UI-1", **overrides):
-    body = {"case_code": code, "custody_status": "custody", "arrest_date": "2026-03-03", "helper_relation": "parent"}
+    body = {"case_code": code, "custody_status": "custody", "pin": "1234", "arrest_date": "2026-03-03", "helper_relation": "parent"}
     body.update(overrides)
     return body
 
@@ -47,6 +48,8 @@ def test_every_relation_on_the_form_is_accepted():
         assert response.status_code == 201, relation
 
 
+@pytest.mark.skipif(bool(os.getenv("POSTGRES_URL") or os.getenv("DATABASE_URL")),
+                    reason="builds an old SQLite file; the SQLite path is tested without POSTGRES_URL")
 def test_database_made_before_the_column_is_migrated(temp_db):
     old = sqlite3.connect(temp_db)
     old.executescript(
