@@ -1,7 +1,6 @@
 """After 5 wrong PIN tries a case refuses every PIN for 15 minutes. Made-up codes, PINs and devices."""
 
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
