@@ -25,7 +25,7 @@ After each task, append an entry to BUILD_LOG.md using the template in that file
 - **What the agent produced:** files created or changed, in one or two lines.
 - **How it was tested:** the commands you ran and their results.
 - **Result:** worked / partly worked / failed.
-- **What I changed myself:** leave this as `_[Abdulsamad to fill in]_`. Never fill it in yourself.
+
 
 If you made a mistake during the task and fixed it, add it to the "Mistakes the agent made" table.
 
