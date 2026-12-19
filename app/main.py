@@ -12,7 +12,14 @@ from pathlib import Path
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from app import access, ai, complaints, coming_up, drafting, explain, models, privacy, rules, seed, voice
+from app import access, ai, complaints, coming_up, drafting, explain, models, privacy, ratelimit, rules, seed, voice
+
+# How many calls a client may make in ten minutes to the routes that spend Gemini or YarnGPT money.
+EXTRACT_LIMIT = ratelimit.RateLimiter(20, 600)
+TTS_LIMIT = ratelimit.RateLimiter(30, 600)
+TRANSCRIBE_LIMIT = ratelimit.RateLimiter(10, 600)
+COMPLAINT_CHAT_LIMIT = ratelimit.RateLimiter(30, 600)
+COMPLAINT_LETTER_LIMIT = ratelimit.RateLimiter(10, 600)
 
 app = FastAPI(title="CaseWatch")
 
@@ -34,7 +41,7 @@ class ListenRequest(BaseModel):
     voice: Optional[str] = Field(default=None, max_length=64)  # a voice id from GET /voice/voices; blank = default
 
 
-@app.post("/cases/extract")
+@app.post("/cases/extract", dependencies=[Depends(EXTRACT_LIMIT.check)])
 def extract_case(body: ExtractRequest) -> dict:
     """Turn a family's story into case fields: arrest date, place held, charge, remand and court dates."""
     try:
@@ -160,6 +167,10 @@ def open_case(body: OpenCaseIn, device: str = Depends(require_device)) -> dict:
     try:
         case = models.get_case(conn, body.case_code)
         now = datetime.now(timezone.utc)
+        if case is not None and case.locked_until and now >= datetime.fromisoformat(case.locked_until):
+            # The lock has run out: start again with a fresh set of tries.
+            models.clear_pin_failures(conn, case.id)
+            case = models.get_case(conn, body.case_code)
         if case is not None and case.locked_until and now < datetime.fromisoformat(case.locked_until):
             # Locked: the PIN is not even checked, so a locked case gives nothing away.
             wait = max(1, int((datetime.fromisoformat(case.locked_until) - now).total_seconds() // 60) + 1)
@@ -242,7 +253,7 @@ def coming_up_alarms(case_id: int, now: Optional[str] = None, lang: str = "en",
     finally:
         conn.close()
     try:
-        results = rules.evaluate(case.facts(), moment.date())
+        results = rules.evaluate(case.facts(), moment.astimezone(rules.NIGERIA).date())
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     rule_list = {r["id"]: r for r in rules.load_rules()}
@@ -260,8 +271,8 @@ ALARM_TOKEN_HEADER = "X-Alarm-Token"
 
 @app.get("/alarms/check")
 def alarms_check(now: Optional[str] = None, x_alarm_token: Optional[str] = Header(default=None, alias=ALARM_TOKEN_HEADER)) -> dict:
-    """Every case with a deadline coming up within 48 hours: case code, rule and time. For the future SMS step.
-    Needs the secret in ALARM_CHECK_TOKEN (sent in the X-Alarm-Token header). No names, no letters, no AI."""
+    """Every case with a deadline coming up within 48 hours: case id, rule and time. For the future SMS step.
+    Needs the secret in ALARM_CHECK_TOKEN (sent in the X-Alarm-Token header). No names, codes, letters or AI."""
     expected = os.getenv("ALARM_CHECK_TOKEN", "").strip()
     if not expected:
         raise HTTPException(status_code=503, detail="the alarm check is not set up on this server")
@@ -276,13 +287,13 @@ def alarms_check(now: Optional[str] = None, x_alarm_token: Optional[str] = Heade
     due = []
     for case in cases:
         try:
-            results = rules.evaluate(case.facts(), moment.date())
+            results = rules.evaluate(case.facts(), moment.astimezone(rules.NIGERIA).date())
         except ValueError:
             continue
         hits = rules.coming_up(results, moment)
         if hits:
             due.append({
-                "case_code": case.case_code,
+                "case_id": case.id,
                 "deadlines": [{"rule_id": r.rule_id, "deadline_date": r.deadline_date.isoformat(),
                                "hours_left": int(h)} for r, h in hits],
             })
@@ -449,7 +460,7 @@ def complaint_offices() -> dict:
     return {"note": data["note"], "emergency": data["emergency"], "offices": data["offices"]}
 
 
-@app.post("/complaints/chat")
+@app.post("/complaints/chat", dependencies=[Depends(COMPLAINT_CHAT_LIMIT.check)])
 def complaint_chat(body: ComplaintChatIn) -> dict:
     """One turn of the complaint chat. The chat history is sent by the page each time; the server keeps nothing."""
     if body.lang not in COMPLAINT_LANGUAGES:
@@ -460,7 +471,7 @@ def complaint_chat(body: ComplaintChatIn) -> dict:
     return result
 
 
-@app.post("/complaints/letter")
+@app.post("/complaints/letter", dependencies=[Depends(COMPLAINT_LETTER_LIMIT.check)])
 def complaint_letter(body: ComplaintLetterIn) -> dict:
     """A draft letter for one office. It is always marked as not sent."""
     if complaints.office_by_id(body.office_id) is None:
@@ -479,8 +490,8 @@ def voice_voices() -> dict:
         raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
 
 
-@app.post("/voice/tts")
-def voice_tts(body: ListenRequest) -> dict:
+@app.post("/voice/tts", dependencies=[Depends(TTS_LIMIT.check)])
+def voice_tts(body: ListenRequest, device: str = Depends(require_device)) -> dict:
     """Listen: mint a stream ticket for the text. The page plays stream_url."""
     if not voice.voice_enabled():
         raise HTTPException(status_code=503, detail="voice is not set up on this server")
@@ -493,8 +504,9 @@ def voice_tts(body: ListenRequest) -> dict:
 VOICE_TRANSLATION_LANGUAGE = "en"  # the English version shown beside the transcript
 
 
-@app.post("/voice/transcribe")
-def voice_transcribe(file: UploadFile = File(...), names: list[str] = Form(default=[])) -> dict:
+@app.post("/voice/transcribe", dependencies=[Depends(TRANSCRIBE_LIMIT.check)])
+def voice_transcribe(file: UploadFile = File(...), names: list[str] = Form(default=[]),
+                     device: str = Depends(require_device)) -> dict:
     """Record: transcribe the clip, then read the transcript into case fields (names removed first)."""
     if not voice.voice_enabled():
         raise HTTPException(status_code=503, detail="voice is not set up on this server")

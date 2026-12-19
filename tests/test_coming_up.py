@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import app.ai as ai
-from app import explain, models, rules
+from app import access, explain, models, rules
 from app.main import app
 
 LAGOS = ZoneInfo("Africa/Lagos")
@@ -20,7 +20,8 @@ REMAND_RULE = "acja_s296_remand_14_days"  # remand 2026-12-07: the 14-day review
 REMAND_QUOTE = next(r for r in rules.load_rules() if r["id"] == REMAND_RULE)["quote"]
 AT_47_HOURS = "2026-12-19T01:00:00+01:00"  # 47 hours before 00:00 on 2026-12-21
 AT_49_HOURS = "2026-12-18T23:00:00+01:00"  # 49 hours before 00:00 on 2026-12-21
-AFTER_THE_DEADLINE = "2026-12-21T10:00:00+01:00"
+ON_THE_DEADLINE_DAY = "2026-12-21T10:00:00+01:00"  # the deadline day is not over: the clock says due soon
+AFTER_THE_DEADLINE = "2026-12-22T10:00:00+01:00"  # the day after: passed
 
 
 class StubModels:
@@ -197,16 +198,90 @@ def test_the_alarm_check_lists_cases_within_48_hours_and_no_names_or_letters(mon
     _case("COMING-UP-SCAN")
     headers = {"X-Alarm-Token": "check-token-for-tests"}
     data = client.get("/alarms/check", params={"now": AT_47_HOURS}, headers=headers).json()
-    codes = [c["case_code"] for c in data["cases"]]
-    assert "COMING-UP-SCAN" in codes
+    case_id = next(c["id"] for c in client.get("/cases").json()["cases"] if c["case_code"] == "COMING-UP-SCAN")
+    assert case_id in [c["case_id"] for c in data["cases"]]
     text = json.dumps(data)
-    assert "letter" not in text and "Application" not in text and "COMING-UP-SCAN" in text
-    assert "COMING-UP-SCAN" not in json.dumps(client.get("/alarms/check", params={"now": AFTER_THE_DEADLINE}, headers=headers).json()["cases"])
+    assert "letter" not in text and "Application" not in text and "COMING-UP-SCAN" not in text
+    later = client.get("/alarms/check", params={"now": AFTER_THE_DEADLINE}, headers=headers).json()["cases"]
+    assert case_id not in [c["case_id"] for c in later]
 
 
 def test_the_alarm_check_leaves_out_cases_with_no_deadline_within_48_hours(monkeypatch):
     monkeypatch.setenv("ALARM_CHECK_TOKEN", "check-token-for-tests")
-    _case("COMING-UP-FAR")
     headers = {"X-Alarm-Token": "check-token-for-tests"}
-    codes = [c["case_code"] for c in client.get("/alarms/check", params={"now": AT_49_HOURS}, headers=headers).json()["cases"]]
-    assert "COMING-UP-FAR" not in codes
+    far = _case("COMING-UP-FAR")
+    ids = [c["case_id"] for c in client.get("/alarms/check", params={"now": AT_49_HOURS}, headers=headers).json()["cases"]]
+    assert far not in ids
+
+
+# --- the deadline day, rounding, the local date and the rate limits ------------------------------
+
+def test_the_alert_stays_up_all_of_the_deadline_day_and_the_clock_agrees():
+    now = datetime(2026, 12, 21, 23, 59, tzinfo=LAGOS)
+    # 23:59 on the 21st: the deadline moment (00:00 on the 21st) is 23.98 hours behind us, still within the day.
+    assert [round(h, 2) for _, h in rules.coming_up([_result("due soon", 0)], now)] == [-23.98]
+    case_id = _case("COMING-UP-DAY")
+    alarms = _coming(ON_THE_DEADLINE_DAY, case_id=case_id).json()["coming_up"]
+    assert [a["rule_id"] for a in alarms] == [REMAND_RULE]
+    assert alarms[0]["hours_left"] == 0  # shown as "ends today", never a negative number
+    clock = client.get(f"/cases/{case_id}/clock", params={"today": "2026-12-21"}).json()
+    assert next(d["status"] for d in clock["deadlines"] if d["rule_id"] == REMAND_RULE) == "due soon"
+
+
+def test_the_alert_ends_when_the_deadline_day_is_over():
+    now = datetime(2026, 12, 22, 0, 0, tzinfo=LAGOS)
+    assert rules.coming_up([_result("due soon", 0)], now) == []
+
+
+def test_hours_are_rounded_up_so_half_an_hour_is_not_shown_as_zero_hours(law_text_for_remand):
+    class R:
+        deadline_date = date(2026, 12, 21)
+    from app import coming_up as cu
+    rule = next(r for r in rules.load_rules() if r["id"] == REMAND_RULE)
+    assert cu.alarm(rule, R(), 0.5, "en")["hours_left"] == 1
+    assert cu.alarm(rule, R(), 47.0, "en")["hours_left"] == 47
+
+
+def test_the_date_follows_lagos_whatever_offset_now_was_given_in():
+    # 23:30 on 20 December in UTC-5 is 05:30 on 21 December in Lagos: the deadline day.
+    case_id = _case("COMING-UP-OFFSET")
+    alarms = _coming("2026-12-20T23:30:00-05:00", case_id=case_id).json()["coming_up"]
+    assert [a["hours_left"] for a in alarms] == [0]
+
+
+def test_a_lock_that_has_run_out_gives_a_fresh_set_of_tries():
+    from datetime import datetime as dt, timedelta, timezone
+    cid = _case("COMING-UP-LOCK")
+    stale = (dt.now(timezone.utc) - timedelta(minutes=1)).isoformat(timespec="seconds")
+    conn = models.connect(models.DB_PATH)
+    models.init_db(conn)
+    conn.execute("UPDATE cases SET failed_pin_attempts = ?, locked_until = ? WHERE id = ?",
+                 (access.PIN_MAX_FAILURES, stale, cid))
+    conn.commit()
+    conn.close()
+    wrong = client.post("/cases/open", json={"case_code": "COMING-UP-LOCK", "pin": "9999"})
+    assert wrong.status_code == 404  # one wrong try after the lock ran out is not an instant new lock
+
+
+def test_the_voice_and_complaint_routes_refuse_too_many_calls():
+    from app import main
+    limiter = main.COMPLAINT_LETTER_LIMIT
+    limiter._hits.clear()
+    body = {"message": "A made-up complaint about a made-up place.", "office_id": "pcc"}
+    statuses = [TestClient(app).post("/complaints/letter", json=body).status_code for _ in range(12)]
+    assert statuses[:10] == [200] * 10 and statuses[10:] == [429, 429]
+
+
+def test_the_voice_routes_need_a_device_key():
+    bare = TestClient(app)
+    assert bare.post("/voice/tts", json={"text": "Hi", "target_language": "pcm"}).status_code == 401
+    assert bare.post("/voice/transcribe", files={"file": ("a.webm", b"x", "audio/webm")}).status_code == 401
+
+
+def test_the_limiter_counts_per_client_and_resets_after_the_window():
+    from app.ratelimit import RateLimiter
+    limiter = RateLimiter(2, 60)
+    assert limiter.allow("a", now=0) and limiter.allow("a", now=1)
+    assert not limiter.allow("a", now=2)
+    assert limiter.allow("b", now=2)
+    assert limiter.allow("a", now=61)

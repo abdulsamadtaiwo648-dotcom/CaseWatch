@@ -50,7 +50,7 @@ function ComingUpAlert({ item, t }: { item: ComingUp; t: (key: string, values?: 
         {item.what ?? t("coming.endsOn", { title: item.title, date: formatDate(item.deadline_date) })}
       </p>
       <p className="mt-1 text-base">
-        {t("coming.hoursLeft", { hours: item.hours_left })} · {formatDate(item.deadline_date)}
+        {item.hours_left <= 0 ? t("coming.today") : t("coming.hoursLeft", { hours: item.hours_left })} · {formatDate(item.deadline_date)}
       </p>
       <p className="mt-2 text-base">
         <strong>{t("coming.action")}:</strong> {item.action ?? t(item.action_key ?? "coming.genericAction")}
@@ -75,6 +75,7 @@ export default function ClockScreen({ kase, clock, error, onRead, onAction, onNe
   const [coming, setComing] = useState<ComingUp[]>([]);
 
   useEffect(() => {
+    setComing([]); // the last case's alerts must not show while this case's are loading
     if (!kase) return;
     let cancelled = false;
     getComingUp(kase.id, language)
