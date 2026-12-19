@@ -1415,6 +1415,36 @@ Yes, build it this way: 1. Save nothing. The chat clears when the page closes. L
 
 ---
 
+### Bug: the live test story gave four fields as "Not sure" or empty
+
+**Time:** Fri 04:00 UTC
+
+**Prompt I gave the agent:**
+
+```
+Live test with the Tunde sample story: extraction missed 4 fields. Fix the Gemini prompt and schema so that: 1. arrest_time is extracted ('around 10pm' → 22:00); 2. the first court appearance ('took him to the Magistrate Court on 4 December') fills police_bail_or_court_date, kept separate from the next court date; 3. 'he is still inside' → still_on_remand = yes; 4. 'nobody has asked the court to extend the remand' → remand_extended = no. Keep 'Not sure' only when the story really doesn't say. Add this story as a test fixture with the expected fields, and make sure the next court date is never used as the first court appearance. Log it in BUILD_LOG.md under 'Bugs found by testing'.
+```
+
+**The story was not put in the repository.** The live-test story names a real family, a real officer and a real arrest. CLAUDE.md says real names and case details must not go into code, tests or seed data. The fixture (`sample-story-5` in `data/sample_stories.json`) has the same facts with made-up names and places: "Ope Example", "Segun Example", "Sgt. Test", "Market junction", "Market Road police division", "Old Town". A test checks that the real names are not in it.
+
+**What the agent produced:**
+- `app/ai.py`: ten fields instead of six. New: `arrest_time` (HH:MM, checked), `police_bail_or_court_date` (the FIRST court appearance), `still_on_remand` and `remand_extended` (yes or no, checked). The prompt gives a rule for each. "Use null only when the account does not say." The model is sent a response schema naming every field, and yes/no fields accept only "yes" or "no".
+- Safeguard: if the first court date is on or after the next court date, the first one is left empty with a warning, so the next date is never used as the first.
+- `data/sample_stories.json`: the four existing samples get the new fields (empty). The fixture is added with the expected fields.
+- `frontend/src/App.tsx` and `types.ts`: the new fields are copied into the confirm form. A yes/no answer the story does not give stays "Not sure".
+- Tests (`tests/test_extract.py`): the fixture gives every expected field through the model path and the sample path; the first and next court dates stay separate; the next date given as the first is dropped; the prompt has each new rule; the schema is sent; an invalid time, a made-up yes/no value, and a null answer are handled.
+
+**How it was tested:**
+- `python -m pytest -q` (SQLite): **300 passed**. Local PostgreSQL 16: **298 passed, 2 skipped**.
+- `npx vitest run`: **45 passed**. `npx tsc --noEmit` and `npm run build`: pass.
+- Not run against the live Gemini model. The model-side tests use a stub that returns the expected fields. So the live behaviour is not proved: the prompt and schema must be checked on the live site with a made-up story.
+
+**Result:** worked in tests. The live model still needs a check.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -1515,3 +1545,4 @@ One line per task, added as work happens.
 | Fri 01:10 UTC | Offices to contact: three offices with sources, GET /contacts, shown on the action screen; no phone numbers invented (259 SQLite, 257 Postgres with 2 skipped, 27 frontend tests passing) | worked in tests; phones to confirm |
 | Fri 02:00 UTC | Whole site in Igbo, Hausa, Yorùbá and English: language picker, every screen, explanations translated with a check on the law quotes (264 SQLite, 262 Postgres with 2 skipped, 41 frontend tests passing) | worked in tests; drafts need native review; browser check still to do |
 | Fri 03:00 UTC | Complaint chat: anyone can describe a complaint; nothing stored; sourced offices (all unconfirmed); emergency 112 from the NCC; clock button for custody; letter drafts never sent (285 SQLite, 283 Postgres with 2 skipped, 45 frontend tests passing) | worked in tests; offices need confirming; browser check to do |
+| Fri 04:00 UTC | Live test story: extraction now gives arrest time, the first court date, still on remand, and remand extended; the next court date is never used as the first; the real story is not in the repo, a made-up fixture is (300 SQLite, 298 Postgres with 2 skipped, 45 frontend passing) | worked in tests; live model not yet checked |

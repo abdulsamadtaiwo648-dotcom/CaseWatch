@@ -71,8 +71,8 @@ def _use_stub(monkeypatch, models):
 
 # --- the sample stories themselves ----------------------------------------
 
-def test_four_sample_stories_and_two_are_pidgin():
-    assert len(SAMPLES) == 4
+def test_five_sample_stories_and_two_are_pidgin():
+    assert len(SAMPLES) == 5
     assert sum(1 for s in SAMPLES if s["language"] == "Pidgin") == 2
 
 
@@ -86,7 +86,7 @@ def test_sample_stories_contain_no_names_outside_their_own_names_list():
 
 # --- without a key: labelled sample, nothing sent -------------------------
 
-@pytest.mark.parametrize("index", range(4), ids=SAMPLE_IDS)
+@pytest.mark.parametrize("index", range(len(SAMPLES)), ids=SAMPLE_IDS)
 def test_no_key_returns_labelled_sample_for_each_sample_story(no_key, index):
     sample = SAMPLES[index]
     response = client.post("/cases/extract", json={"story": sample["story"], "names": sample["names"]})
@@ -122,7 +122,7 @@ def test_no_key_makes_no_network_call(no_key, monkeypatch):
 
 # --- with a key: stub model, check what would be sent -----------------------
 
-@pytest.mark.parametrize("index", range(4), ids=SAMPLE_IDS)
+@pytest.mark.parametrize("index", range(len(SAMPLES)), ids=SAMPLE_IDS)
 def test_with_key_returns_fields_read_from_each_sample_story(with_key, monkeypatch, index):
     models = StubModels(reply_for=_reply_with_expected_fields)
     _use_stub(monkeypatch, models)
@@ -137,7 +137,7 @@ def test_with_key_returns_fields_read_from_each_sample_story(with_key, monkeypat
     assert body["warnings"] == warnings
 
 
-@pytest.mark.parametrize("index", range(4), ids=SAMPLE_IDS)
+@pytest.mark.parametrize("index", range(len(SAMPLES)), ids=SAMPLE_IDS)
 def test_no_name_from_a_sample_story_reaches_gemini(with_key, monkeypatch, index):
     models = StubModels(reply_for=_reply_with_expected_fields)
     _use_stub(monkeypatch, models)
@@ -298,3 +298,90 @@ def test_last_week_monday_works_without_a_key(no_key):
 def test_a_story_that_states_its_date_is_left_as_stated(no_key):
     result = ai.extract_case_fields("Police arrest my brother on 3 March 2026 for Tanke.", [], today=_date(2026, 12, 18))
     assert result["fields"]["arrest_date"] is None  # no day phrase: nothing is guessed
+
+
+# --- the fields from a full family story (fixture: sample-story-5, made-up names and places) ---
+
+FIXTURE = next(s for s in SAMPLES if s["id"] == "sample-story-5")
+
+
+def test_the_fixture_story_has_no_real_names_in_it():
+    # The live-test story was real; only made-up names may be in the repository.
+    assert FIXTURE["names"] == ["Ope Example", "Segun Example", "Sgt. Test"]
+    assert "Tunde" not in FIXTURE["story"] and "Kemi" not in FIXTURE["story"]
+
+
+def test_the_fixture_gives_every_expected_field_when_the_model_returns_them(with_key, monkeypatch):
+    models = StubModels(reply_text=json.dumps(FIXTURE["sample_extraction"]))
+    _use_stub(monkeypatch, models)
+    result = ai.extract_case_fields(FIXTURE["story"], FIXTURE["names"])
+    assert result["fields"] == FIXTURE["sample_extraction"]
+    assert result["warnings"] == []
+
+
+def test_without_a_key_the_fixture_gives_the_same_fields_labelled_as_a_sample(no_key):
+    response = client.post("/cases/extract", json={"story": FIXTURE["story"], "names": FIXTURE["names"]})
+    body = response.json()
+    assert body["source"] == "sample"
+    assert body["fields"] == FIXTURE["sample_extraction"]
+
+
+def test_the_first_court_date_is_kept_separate_from_the_next_court_date(with_key, monkeypatch):
+    models = StubModels(reply_text=json.dumps(FIXTURE["sample_extraction"]))
+    _use_stub(monkeypatch, models)
+    fields = ai.extract_case_fields(FIXTURE["story"], FIXTURE["names"])["fields"]
+    assert fields["police_bail_or_court_date"] == "2026-12-04"
+    assert fields["court_appearance_date"] == "2026-12-21"
+    assert fields["police_bail_or_court_date"] != fields["court_appearance_date"]
+
+
+def test_the_next_court_date_is_never_used_as_the_first_one(with_key, monkeypatch):
+    reply = dict(FIXTURE["sample_extraction"], police_bail_or_court_date="2026-12-21")
+    _use_stub(monkeypatch, StubModels(reply_text=json.dumps(reply)))
+    result = ai.extract_case_fields(FIXTURE["story"], FIXTURE["names"])
+    assert result["fields"]["police_bail_or_court_date"] is None
+    assert any("first court date" in w for w in result["warnings"])
+
+
+def test_the_prompt_asks_for_each_new_field_and_the_yes_no_rules(with_key, monkeypatch):
+    models = StubModels(reply_text=json.dumps(FIXTURE["sample_extraction"]))
+    _use_stub(monkeypatch, models)
+    ai.extract_case_fields(FIXTURE["story"], FIXTURE["names"])
+    prompt = models.calls[0]["contents"]
+    for needle in ["around 10pm", "22:00", "FIRST court appearance", "NEXT court date only",
+                   "still held, still inside", "nobody has asked for an extension", "Use null only when the account does not say"]:
+        assert needle in prompt, needle
+
+
+def test_the_model_is_sent_a_response_schema_with_every_field(with_key, monkeypatch):
+    models = StubModels(reply_text=json.dumps(FIXTURE["sample_extraction"]))
+    _use_stub(monkeypatch, models)
+    ai.extract_case_fields(FIXTURE["story"], FIXTURE["names"])
+    schema = models.calls[0]["config"].response_schema
+    assert schema == ai.RESPONSE_SCHEMA
+    assert set(schema["properties"]) == set(ai.FIELDS)
+    assert schema["properties"]["still_on_remand"]["enum"] == ["yes", "no"]
+
+
+def test_an_invalid_time_is_left_empty_with_a_warning(with_key, monkeypatch):
+    reply = dict(FIXTURE["sample_extraction"], arrest_time="10pm")
+    _use_stub(monkeypatch, StubModels(reply_text=json.dumps(reply)))
+    result = ai.extract_case_fields(FIXTURE["story"], FIXTURE["names"])
+    assert result["fields"]["arrest_time"] is None
+    assert any("arrest_time" in w for w in result["warnings"])
+
+
+def test_a_yes_or_no_answer_is_kept_in_lower_case_and_anything_else_is_dropped(with_key, monkeypatch):
+    reply = dict(FIXTURE["sample_extraction"], still_on_remand="Yes", remand_extended="maybe")
+    _use_stub(monkeypatch, StubModels(reply_text=json.dumps(reply)))
+    result = ai.extract_case_fields(FIXTURE["story"], FIXTURE["names"])
+    assert result["fields"]["still_on_remand"] == "yes"
+    assert result["fields"]["remand_extended"] is None
+    assert any("remand_extended" in w for w in result["warnings"])
+
+
+def test_a_null_answer_is_not_reported_as_a_problem(with_key, monkeypatch):
+    reply = {name: None for name in ai.FIELDS}
+    _use_stub(monkeypatch, StubModels(reply_text=json.dumps(reply)))
+    result = ai.extract_case_fields("Police took my brother.", [])
+    assert result["warnings"] == []

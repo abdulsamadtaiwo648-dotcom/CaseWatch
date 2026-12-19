@@ -12,7 +12,11 @@
       "charge": "theft of a phone",
       "remand_order_date": "2026-03-06",
       "court_appearance_date": "2026-03-20",
-      "place_of_arrest": null
+      "place_of_arrest": null,
+      "arrest_time": null,
+      "police_bail_or_court_date": null,
+      "still_on_remand": null,
+      "remand_extended": null
     }
   },
   {
@@ -29,7 +33,11 @@
       "charge": null,
       "remand_order_date": null,
       "court_appearance_date": null,
-      "place_of_arrest": null
+      "place_of_arrest": null,
+      "arrest_time": null,
+      "police_bail_or_court_date": null,
+      "still_on_remand": null,
+      "remand_extended": null
     }
   },
   {
@@ -45,7 +53,11 @@
       "charge": "stealing of generator",
       "remand_order_date": "2026-05-13",
       "court_appearance_date": "2026-05-27",
-      "place_of_arrest": null
+      "place_of_arrest": null,
+      "arrest_time": null,
+      "police_bail_or_court_date": null,
+      "still_on_remand": null,
+      "remand_extended": null
     }
   },
   {
@@ -59,7 +71,33 @@
       "charge": null,
       "remand_order_date": null,
       "court_appearance_date": null,
-      "place_of_arrest": "Tanke"
+      "place_of_arrest": "Tanke",
+      "arrest_time": null,
+      "police_bail_or_court_date": null,
+      "still_on_remand": null,
+      "remand_extended": null
+    }
+  },
+  {
+    "id": "sample-story-5",
+    "language": "en",
+    "story": "My name is Ope Example. My younger brother Segun Example was arrested on Tuesday 1 December 2026 around 10pm near Market junction in Ilorin. He was coming back from work at a phone repair shop. Police said a phone was stolen in the area and he matched the description. They took him to the police division at Market Road. We were not told that night. A neighbour told us the next morning. When we got to the station on 2 December, an officer called Sgt. Test said Segun was \"under investigation\" and we must bring ₦50,000 for bail. We could not pay. They didn't show us any paper and didn't tell us what he was charged with. On Friday 4 December 2026 they took him to the Magistrate Court in Ilorin. The magistrate gave a remand order and he was taken to the custodial centre at Old Town. The next court date is 21 December 2026. No lawyer has represented him. As far as we know, nobody has asked the court to extend the remand. He is still inside. Our family has no money for a lawyer.",
+    "names": [
+      "Ope Example",
+      "Segun Example",
+      "Sgt. Test"
+    ],
+    "sample_extraction": {
+      "arrest_date": "2026-12-01",
+      "arrest_time": "22:00",
+      "place_of_arrest": "Market junction, Ilorin",
+      "place_held": "Market Road police division",
+      "charge": null,
+      "police_bail_or_court_date": "2026-12-04",
+      "remand_order_date": "2026-12-04",
+      "court_appearance_date": "2026-12-21",
+      "still_on_remand": "yes",
+      "remand_extended": "no"
     }
   }
 ]
