@@ -15,6 +15,13 @@ from app.main import app
 
 client = TestClient(app)
 KEY = "yarn-test-key-123"
+
+
+@pytest.fixture(autouse=True)
+def fresh_voice_cache(monkeypatch):
+    monkeypatch.setitem(voice._VOICE_CACHE, "voices", None)
+    monkeypatch.setitem(voice._VOICE_CACHE, "at", 0.0)
+    yield
 PIDGIN_STORY = (
     "My pikin, Kunle Ayodele, dem arrest am for 10 May 2026 for market for Ilorin. "
     "Police carry am go Ilorin Division station, dem say na stealing of generator dem charge am. "
@@ -130,7 +137,8 @@ def test_listen_mints_a_ticket_and_returns_an_absolute_stream_url(fake):
     body = response.json()
     assert body["stream_url"] == "https://api.yarngpt.ai/api/v1/tts/stream/ticket-abc"
     assert body["ticket"] == "ticket-abc"
-    [req] = fake.requests
+    prepare = [r for r in fake.requests if r.url.path == "/api/v1/tts/prepare"]
+    [req] = prepare
     assert req.headers["authorization"] == f"Bearer {KEY}"
     sent = json.loads(req.content)
     assert sent["target_language"] == "yo"
@@ -310,10 +318,10 @@ def test_listen_sends_the_chosen_voice(fake):
     assert json.loads(req.content)["voice"] == "idera"
 
 
-def test_listen_without_a_voice_leaves_the_default_to_yarngpt(fake):
+def test_listen_without_a_voice_sends_the_default_voice_from_the_list(fake):
     client.post("/voice/tts", json={"text": "Your case has a court date.", "target_language": "pcm"})
-    [req] = fake.requests
-    assert "voice" not in json.loads(req.content)
+    prepare = [r for r in fake.requests if r.url.path == "/api/v1/tts/prepare"]
+    assert json.loads(prepare[0].content)["voice"] == "umar"  # marked default: true in the fake list
 
 
 def test_listen_refuses_a_voice_id_that_is_not_a_plain_id(fake):
@@ -367,3 +375,53 @@ def test_record_route_returns_the_english_version_next_to_the_transcript(fake):
     body = client.post("/voice/transcribe", files=_upload(), data={"names": ["Kunle Ayodele"]}).json()
     assert body["transcript"] == PIDGIN_STORY
     assert body["translation"]["text"] == "My brother, Kunle Ayodele, was arrested."
+
+
+# --- Listen reliability: timeout, logging, the key from the environment (YarnGPT mocked) ---
+
+def test_a_timeout_on_prepare_is_a_clear_504_and_names_no_key(key_set, monkeypatch):
+    def handler(request):
+        if request.url.path == "/api/v1/tts/prepare":
+            raise httpx.ReadTimeout("slow", request=request)
+        if request.url.path == "/api/v1/voices":
+            return httpx.Response(200, json={"voices": [{"id": "umar", "default": True}]})
+        return httpx.Response(404)
+    monkeypatch.setattr(voice, "_client", lambda: httpx.Client(base_url=voice.BASE_URL, transport=httpx.MockTransport(handler)))
+    response = client.post("/voice/tts", json={"text": "Your case has a court date.", "target_language": "pcm"})
+    assert response.status_code == 504
+    assert "too long" in response.json()["detail"]
+    assert KEY not in response.text
+
+
+def test_a_failure_is_logged_with_the_status_and_code_but_never_the_key(fake, caplog):
+    fake.prepare_status = 402
+    with caplog.at_level("WARNING", logger="casewatch.voice"):
+        response = client.post("/voice/tts", json={"text": "Your case has a court date.", "target_language": "pcm"})
+    assert response.status_code == 402
+    assert "HTTP 402" in caplog.text
+    assert "QUOTA_EXCEEDED" in caplog.text
+    assert KEY not in caplog.text
+
+
+def test_a_timeout_is_logged_without_the_key(key_set, monkeypatch, caplog):
+    def handler(request):
+        if request.url.path == "/api/v1/voices":
+            return httpx.Response(200, json={"voices": [{"id": "umar", "default": True}]})
+        raise httpx.ReadTimeout("slow", request=request)
+    monkeypatch.setattr(voice, "_client", lambda: httpx.Client(base_url=voice.BASE_URL, transport=httpx.MockTransport(handler)))
+    with caplog.at_level("WARNING", logger="casewatch.voice"):
+        client.post("/voice/tts", json={"text": "Hello.", "target_language": "pcm"})
+    assert "timed out" in caplog.text
+    assert KEY not in caplog.text
+
+
+def test_the_key_is_read_from_the_environment_at_request_time(fake, monkeypatch):
+    monkeypatch.setenv("YARNGPT_API_KEY", "yarn-env-key-456")
+    client.post("/voice/tts", json={"text": "Your case has a court date.", "target_language": "pcm"})
+    [req] = [r for r in fake.requests if r.url.path == "/api/v1/tts/prepare"]
+    assert req.headers["authorization"] == "Bearer yarn-env-key-456"
+
+
+def test_listen_gives_a_clear_503_when_the_key_is_missing(no_key):
+    response = client.post("/voice/tts", json={"text": "Hello.", "target_language": "pcm"})
+    assert response.status_code == 503

@@ -75,7 +75,7 @@ ARREST_TIME_FIELD = "arrest_time"
 # Yes/no facts the rules read. None means not yet known, so a rule that needs it does not apply.
 BOOL_FIELDS = ("capital_offence", "still_on_remand", "remand_extended")
 # Columns added to databases made before they existed.
-EXTRA_COLUMNS = {"helper_relation": "TEXT", "owner_hash": "TEXT", "pin_hash": "TEXT", ARREST_TIME_FIELD: "TEXT", "place_of_arrest": "TEXT", "place_held": "TEXT", **{name: "TEXT" for name in DATE_FIELDS if name not in (
+EXTRA_COLUMNS = {"helper_relation": "TEXT", "owner_hash": "TEXT", "pin_hash": "TEXT", "failed_pin_attempts": "INTEGER NOT NULL DEFAULT 0", "locked_until": "TEXT", ARREST_TIME_FIELD: "TEXT", "place_of_arrest": "TEXT", "place_held": "TEXT", **{name: "TEXT" for name in DATE_FIELDS if name not in (
     "arrest_date", "court_appearance_date", "remand_order_date", "remand_review_date")},
     **{name: "INTEGER" for name in BOOL_FIELDS}}
 
@@ -99,6 +99,8 @@ class Case:
     remand_extended: Optional[bool] = None
     is_sample: bool = True
     helper_relation: Optional[str] = None
+    failed_pin_attempts: int = 0  # wrong PIN tries since the last right one
+    locked_until: Optional[str] = None  # ISO time (UTC) until which this case refuses every PIN
     arrest_time: Optional[str] = None
     place_of_arrest: Optional[str] = None  # where the person was arrested; not the place held
     place_held: Optional[str] = None  # the police station or custodial centre where the person is held now
@@ -244,6 +246,8 @@ def _row_to_case(row: sqlite3.Row) -> Case:
         custody_status=row["custody_status"],
         is_sample=bool(row["is_sample"]),
         helper_relation=row["helper_relation"],
+        failed_pin_attempts=row["failed_pin_attempts"] or 0,
+        locked_until=row["locked_until"],
         **{name: date.fromisoformat(row[name]) if row[name] else None for name in DATE_FIELDS},
         **{name: None if row[name] is None else bool(row[name]) for name in BOOL_FIELDS},
         arrest_time=row[ARREST_TIME_FIELD],
@@ -257,6 +261,21 @@ def _row_to_case(row: sqlite3.Row) -> Case:
 def get_case(conn, case_code: str) -> Optional[Case]:
     row = conn.execute("SELECT * FROM cases WHERE case_code = ?", (case_code,)).fetchone()
     return _row_to_case(row) if row else None
+
+
+def record_pin_failure(conn, case_id: int, locked_until: Optional[str]) -> None:
+    """One more wrong PIN for this case. When the limit is reached, `locked_until` is set."""
+    conn.execute(
+        "UPDATE cases SET failed_pin_attempts = failed_pin_attempts + 1, locked_until = ? WHERE id = ?",
+        (locked_until, case_id),
+    )
+    conn.commit()
+
+
+def clear_pin_failures(conn, case_id: int) -> None:
+    """A right PIN: the count and any lock are cleared."""
+    conn.execute("UPDATE cases SET failed_pin_attempts = 0, locked_until = NULL WHERE id = ?", (case_id,))
+    conn.commit()
 
 
 def get_case_by_id(conn, case_id: int) -> Optional[Case]:
