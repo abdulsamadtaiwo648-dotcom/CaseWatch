@@ -1477,6 +1477,46 @@ The Listen button doesn't work on the live site. Check the /voice request in pro
 
 ---
 
+### Bug: Listen fails on the live site with INVALID_INPUT, for every language
+
+**Time:** Fri 06:00 UTC
+
+**Prompt I gave the agent:**
+
+```
+Listen fails on the live site: our /voice/tts returns 422 'request validation failed (INVALID_INPUT)' from YarnGPT, for every language. Log YarnGPT's details.errors (never the key). Likely fix: when 'Default voice' is chosen, leave the voice field out completely instead of sending an empty string, and send output_format only as 'mp3' or 'wav'. Load the voice list from GET /api/v1/voices rather than hardcoding names. Add a test with YarnGPT mocked that checks the exact body we send. Log it in BUILD_LOG.md.
+```
+
+**What the code already did, checked before changing it:**
+- The voice field was already left out for Default voice (the page sends no voice, and the server only adds it when one is chosen).
+- `output_format` is always `mp3`.
+- The voice list comes from `GET /api/v1/voices`. No voice name is written in the code.
+
+**What was wrong:**
+- YarnGPT's `details.errors` (which field it refused) was dropped, so the log showed only the code. It is now kept and logged, truncated to 300 characters per item, and the key is never included.
+- The server rejected an empty `voice` string with its own 422 before calling YarnGPT, because an empty string failed the voice-ID check. An empty voice now means Default voice, and the field is left out.
+
+**What the agent produced:**
+- `app/voice.py`: `details.errors` is kept on the error and logged with the status and code. An empty voice is treated as no voice.
+- `tests/test_voice.py` (mocked YarnGPT, exact body checked):
+  - Default voice sends exactly `text`, `target_language` and `output_format: "mp3"`, with no `voice` field, even when the page sends an empty voice.
+  - A chosen voice is the only extra field.
+  - `output_format` is always `mp3`.
+  - A 422 from YarnGPT logs the status, the code and the refused field name, and never the key.
+  - Voices are requested from `GET /api/v1/voices`.
+
+**What is not known yet:** which field YarnGPT refuses on the live site. The next failure will show it in the Vercel log, under `details.errors`. The mocked tests cannot show what the live service expects.
+
+**How it was tested:**
+- `python -m pytest -q` (SQLite): **319 passed**. Local PostgreSQL 16: **317 passed, 2 skipped**.
+- All YarnGPT calls mocked. No real call was made.
+
+**Result:** the body and logging are tested. The live cause is still open.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -1579,3 +1619,4 @@ One line per task, added as work happens.
 | Fri 03:00 UTC | Complaint chat: anyone can describe a complaint; nothing stored; sourced offices (all unconfirmed); emergency 112 from the NCC; clock button for custody; letter drafts never sent (285 SQLite, 283 Postgres with 2 skipped, 45 frontend tests passing) | worked in tests; offices need confirming; browser check to do |
 | Fri 04:00 UTC | Live test story: extraction now gives arrest time, the first court date, still on remand, and remand extended; the next court date is never used as the first; the real story is not in the repo, a made-up fixture is (300 SQLite, 298 Postgres with 2 skipped, 45 frontend passing) | worked in tests; live model not yet checked |
 | Fri 05:00 UTC | Listen: timeout gives a clear 504; failures log status and code, never the key; the page shows 'Voice isn't available right now' (314 SQLite, 312 Postgres with 2 skipped, 45 frontend passing; YarnGPT mocked) | worked in tests; live cause not yet seen |
+| Fri 06:00 UTC | Listen INVALID_INPUT: YarnGPT details.errors logged with the field (never the key); empty voice treated as Default voice and left out; exact body tested with YarnGPT mocked (319 SQLite, 317 Postgres with 2 skipped) | worked in tests; live field not yet seen |

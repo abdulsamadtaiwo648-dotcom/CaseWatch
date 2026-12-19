@@ -413,3 +413,64 @@ def test_the_key_is_read_from_the_environment_at_request_time(fake, monkeypatch)
 def test_listen_gives_a_clear_503_when_the_key_is_missing(no_key):
     response = client.post("/voice/tts", json={"text": "Hello.", "target_language": "pcm"})
     assert response.status_code == 503
+
+
+# --- the exact body sent to YarnGPT, and the errors logged (YarnGPT mocked) ---
+
+def _prepare_body(**request_body):
+    """Calls /voice/tts with the given body and returns exactly what YarnGPT was sent."""
+    captured = []
+
+    def handler(request):
+        if request.url.path == "/api/v1/tts/prepare":
+            captured.append(json.loads(request.content))
+            return httpx.Response(200, json={"ticket": "t", "stream_url": "/api/v1/tts/stream/t", "expires_in": 300,
+                                             "target_language": "pcm", "warnings": []})
+        return httpx.Response(404)
+
+    return captured, handler, request_body
+
+
+def test_default_voice_leaves_the_voice_field_out_of_the_body(key_set, monkeypatch):
+    captured, handler, _ = _prepare_body()
+    monkeypatch.setattr(voice, "_client", lambda: httpx.Client(base_url=voice.BASE_URL, transport=httpx.MockTransport(handler)))
+    response = client.post("/voice/tts", json={"text": "Your case has a court date.", "target_language": "pcm", "voice": ""})
+    assert response.status_code == 200
+    assert captured == [{"text": "Your case has a court date.", "target_language": "pcm", "output_format": "mp3"}]
+
+
+def test_a_chosen_voice_is_the_only_extra_field(key_set, monkeypatch):
+    captured, handler, _ = _prepare_body()
+    monkeypatch.setattr(voice, "_client", lambda: httpx.Client(base_url=voice.BASE_URL, transport=httpx.MockTransport(handler)))
+    client.post("/voice/tts", json={"text": "Your case has a court date.", "target_language": "ig", "voice": "umar"})
+    assert captured == [{"text": "Your case has a court date.", "target_language": "ig", "output_format": "mp3", "voice": "umar"}]
+
+
+def test_the_output_format_is_always_mp3(key_set, monkeypatch):
+    captured, handler, _ = _prepare_body()
+    monkeypatch.setattr(voice, "_client", lambda: httpx.Client(base_url=voice.BASE_URL, transport=httpx.MockTransport(handler)))
+    client.post("/voice/tts", json={"text": "Hello.", "target_language": "yo"})
+    assert captured[0]["output_format"] == "mp3"
+
+
+def test_yarngpt_details_errors_are_logged_with_the_field_and_never_the_key(key_set, monkeypatch, caplog):
+    def handler(request):
+        if request.url.path == "/api/v1/tts/prepare":
+            return httpx.Response(422, json={"error": {"code": "INVALID_INPUT", "message": "request validation failed",
+                "details": {"errors": [{"field": "target_language", "message": "not supported for speech"}]}}})
+        return httpx.Response(404)
+    monkeypatch.setattr(voice, "_client", lambda: httpx.Client(base_url=voice.BASE_URL, transport=httpx.MockTransport(handler)))
+    with caplog.at_level("WARNING", logger="casewatch.voice"):
+        response = client.post("/voice/tts", json={"text": "Hello.", "target_language": "pcm"})
+    assert response.status_code == 422
+    assert "HTTP 422 (INVALID_INPUT)" in caplog.text
+    assert "target_language" in caplog.text
+    assert KEY not in caplog.text
+
+
+def test_voices_come_from_yarngpt_and_are_not_hardcoded(fake):
+    response = client.get("/voice/voices")
+    assert response.status_code == 200
+    [req] = fake.requests
+    assert req.url.path == "/api/v1/voices"
+    assert req.method == "GET"

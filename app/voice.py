@@ -34,10 +34,11 @@ POLL_MAX_SECONDS = 5.0
 class VoiceError(RuntimeError):
     """A YarnGPT call failed. `status` is the HTTP status the page should see."""
 
-    def __init__(self, message: str, status: int = 502, code: Optional[str] = None):
+    def __init__(self, message: str, status: int = 502, code: Optional[str] = None, fields: Optional[list] = None):
         super().__init__(message)
         self.status = status
         self.code = code  # YarnGPT's error code, for the log; never the key
+        self.fields = fields or []  # YarnGPT's details.errors, for the log; never the key
 
 
 def api_key() -> Optional[str]:
@@ -63,20 +64,24 @@ def _client() -> httpx.Client:
 
 def _error_from(response: httpx.Response) -> VoiceError:
     """Turn a non-success reply into a readable error. Never includes the key."""
-    code, message = None, None
+    code, message, fields = None, None, []
     try:
         body = response.json()
         err = body.get("error", body) if isinstance(body, dict) else {}
         if isinstance(err, dict):
             code = err.get("code")
             message = err.get("message")
+            info = err.get("details")
+            # YarnGPT names the fields it refused in details.errors. Keep them for the log.
+            if isinstance(info, dict) and isinstance(info.get("errors"), list):
+                fields = [str(item)[:300] for item in info["errors"][:10]]
     except ValueError:
         pass
     text = message or f"YarnGPT returned HTTP {response.status_code}"
     if code:
         text = f"{text} ({code})"
     status = response.status_code if response.status_code in (401, 402, 403, 404, 409, 422, 429) else 502
-    return VoiceError(text, status=status, code=code)
+    return VoiceError(text, status=status, code=code, fields=fields)
 
 
 VOICE_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
@@ -117,6 +122,8 @@ def prepare_tts(text: str, target_language: str, voice_id: Optional[str] = None,
     key = _require_key()
     if target_language not in TTS_LANGUAGES:
         raise VoiceError(f"target_language must be one of {', '.join(TTS_LANGUAGES)}", status=422)
+    if voice_id == "":
+        voice_id = None  # "Default voice": the field is left out of the request
     if voice_id is not None and not VOICE_ID_PATTERN.match(voice_id):
         raise VoiceError("voice must be a voice id from the list of voices", status=422)
     payload = {"text": text, "target_language": target_language, "output_format": "mp3"}
@@ -137,7 +144,8 @@ def prepare_tts(text: str, target_language: str, voice_id: Optional[str] = None,
             raise VoiceError("Voice took too long to answer. Try again in a moment.", status=504) from exc
         if response.status_code not in (200, 201, 202):
             error = _error_from(response)
-            logger.warning("YarnGPT /tts/prepare returned HTTP %s (%s)", response.status_code, error.code)
+            logger.warning("YarnGPT /tts/prepare returned HTTP %s (%s). details.errors: %s",
+                           response.status_code, error.code, error.fields or "none")
             raise error
         body = response.json()
     finally:
