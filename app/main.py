@@ -1,7 +1,7 @@
 """FastAPI app and routes."""
 
 import json
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Literal, Optional
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
@@ -157,9 +157,22 @@ def open_case(body: OpenCaseIn, device: str = Depends(require_device)) -> dict:
     conn = _open_db()
     try:
         case = models.get_case(conn, body.case_code)
-        if case is None or not access.check_pin(body.pin, case.pin_hash):
+        now = datetime.now(timezone.utc)
+        if case is not None and case.locked_until and now < datetime.fromisoformat(case.locked_until):
+            # Locked: the PIN is not even checked, so a locked case gives nothing away.
+            wait = max(1, int((datetime.fromisoformat(case.locked_until) - now).total_seconds() // 60) + 1)
+            raise HTTPException(status_code=423, detail=f"too many wrong PIN tries; try again in {wait} minutes")
+        if case is None:
             raise HTTPException(status_code=404, detail="no case with that code and PIN")
-        models.grant_access(conn, case.id, device, datetime.now(timezone.utc).isoformat(timespec="seconds"))
+        if not access.check_pin(body.pin, case.pin_hash):
+            failures = case.failed_pin_attempts + 1
+            locked = None
+            if failures >= access.PIN_MAX_FAILURES:
+                locked = (now + timedelta(minutes=access.PIN_LOCK_MINUTES)).isoformat(timespec="seconds")
+            models.record_pin_failure(conn, case.id, locked)
+            raise HTTPException(status_code=404, detail="no case with that code and PIN")
+        models.clear_pin_failures(conn, case.id)
+        models.grant_access(conn, case.id, device, now.isoformat(timespec="seconds"))
         return _case_json(case)
     finally:
         conn.close()
