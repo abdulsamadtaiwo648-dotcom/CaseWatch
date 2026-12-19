@@ -71,6 +71,7 @@ export default function ConfirmScreen({ details, setDetails, notFound, extractio
       arrest_date: toIso(details.arrest),
       arrest_time: toIso(details.arrestTime),
       place_of_arrest: details.placeOfArrest.trim() || null,
+      place_held: details.place.trim() || null,
       court_appearance_date: toIso(details.court),
       remand_order_date: toIso(details.remand),
       arrest_recorded_date: toIso(details.arrestRecorded),

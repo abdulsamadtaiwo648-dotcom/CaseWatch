@@ -75,7 +75,7 @@ ARREST_TIME_FIELD = "arrest_time"
 # Yes/no facts the rules read. None means not yet known, so a rule that needs it does not apply.
 BOOL_FIELDS = ("capital_offence", "still_on_remand", "remand_extended")
 # Columns added to databases made before they existed.
-EXTRA_COLUMNS = {"helper_relation": "TEXT", "owner_hash": "TEXT", "pin_hash": "TEXT", ARREST_TIME_FIELD: "TEXT", "place_of_arrest": "TEXT", **{name: "TEXT" for name in DATE_FIELDS if name not in (
+EXTRA_COLUMNS = {"helper_relation": "TEXT", "owner_hash": "TEXT", "pin_hash": "TEXT", ARREST_TIME_FIELD: "TEXT", "place_of_arrest": "TEXT", "place_held": "TEXT", **{name: "TEXT" for name in DATE_FIELDS if name not in (
     "arrest_date", "court_appearance_date", "remand_order_date", "remand_review_date")},
     **{name: "INTEGER" for name in BOOL_FIELDS}}
 
@@ -101,6 +101,7 @@ class Case:
     helper_relation: Optional[str] = None
     arrest_time: Optional[str] = None
     place_of_arrest: Optional[str] = None  # where the person was arrested; not the place held
+    place_held: Optional[str] = None  # the police station or custodial centre where the person is held now
     owner_hash: Optional[str] = None  # hash of the creating device's key; never sent to the browser
     pin_hash: Optional[str] = None  # salted hash of the case PIN; never sent to the browser
     id: Optional[int] = None
@@ -222,10 +223,11 @@ def insert_case(conn, case: Case) -> bool:
         **{name: _bool_to_db(getattr(case, name)) for name in BOOL_FIELDS},
         ARREST_TIME_FIELD: _parse_optional_time(case.arrest_time),
         "place_of_arrest": case.place_of_arrest,
+        "place_held": case.place_held,
         "owner_hash": case.owner_hash,
         "pin_hash": case.pin_hash,
     }
-    names = ["case_code", "custody_status", "is_sample", "helper_relation", *DATE_FIELDS, *BOOL_FIELDS, ARREST_TIME_FIELD, "place_of_arrest", "owner_hash", "pin_hash"]
+    names = ["case_code", "custody_status", "is_sample", "helper_relation", *DATE_FIELDS, *BOOL_FIELDS, ARREST_TIME_FIELD, "place_of_arrest", "place_held", "owner_hash", "pin_hash"]
     placeholders = ", ".join(f":{name}" for name in names)
     cursor = conn.execute(
         f"INSERT INTO cases ({', '.join(names)}) VALUES ({placeholders}) ON CONFLICT (case_code) DO NOTHING",
@@ -246,6 +248,7 @@ def _row_to_case(row: sqlite3.Row) -> Case:
         **{name: None if row[name] is None else bool(row[name]) for name in BOOL_FIELDS},
         arrest_time=row[ARREST_TIME_FIELD],
         place_of_arrest=row["place_of_arrest"],
+        place_held=row["place_held"],
         owner_hash=row["owner_hash"],
         pin_hash=row["pin_hash"],
     )

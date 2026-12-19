@@ -1097,6 +1097,40 @@ Done in Task 28 (PR #13, not yet merged). This branch includes it.
 
 ---
 
+### Day phrases become dates, and the place fields are saved
+
+**Time:** Fri 00:30 UTC
+
+**Prompt I gave the agent:**
+
+```
+fix te voice to be able to capture days as date like last week monday tis week monday yesterday and fix te place eld as well and alos te searc were people can searc for tere case if maybe tey lost tere device too add it the
+```
+
+This entry covers the first two parts. The search for a lost device is not built yet (see below).
+
+**What the agent produced:**
+- `app/rules.py`: `resolve_day_phrase()` turns "today", "yesterday", "last night", "two days ago", "this week Monday", "last week Monday", "last Tuesday", "Monday night" and "Monday wey pass" into dates, counting from today in Africa/Lagos. Weeks start on Monday. A weekday on its own means the most recent one before today. `find_arrest_day()` looks first in sentences that mention an arrest, so "court on Thursday" does not replace the arrest day.
+- `app/ai.py`: the model no longer works out weekdays or receives today's date (CLAUDE.md: the AI never calculates dates). If it gives no arrest date, the code fills it from a day phrase in the story and adds a warning to check it. This applies on the sample path too.
+- Place fields: "Place of arrest" is now an input on the confirm screen and is saved. It was shown as information only. "Place held" was not saved at all; it is now saved as its own field. The two are kept apart.
+- Tests: `tests/test_day_phrases.py` (resolution, weeks, year end, unknown phrases, arrest sentence preference), `tests/test_place_of_arrest.py` (save, return, kept apart, optional, length), and the extraction tests were rewritten for the new rule.
+
+**Also merged into this branch:** PR #13 (`claude/extract-today`) and `claude/today-lagos-clinic` (which includes PR #17, device access, and the Lagos date). Conflicts were in `BUILD_LOG.md`, `frontend/dist`, `app/models.py` and `frontend/src/api.test.ts`. Both sides were kept. The merge left duplicate lines in `app/models.py` and a missing closing line in `api.test.ts`; both were fixed by hand.
+
+**How it was tested:**
+- `python -m pytest -q` (SQLite): **253 passed**.
+- Local PostgreSQL 16: **251 passed, 2 skipped**.
+- `npx vitest run`: **27 passed**. `npx tsc --noEmit` and `npm run build`: pass.
+- No live Gemini or YarnGPT call was made.
+
+**Not done:** the lost-device search. There are several ways to build it and each has a privacy and security trade-off (see the question in the reply).
+
+**Result:** worked in tests. Not checked in a browser.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -1185,3 +1219,4 @@ One line per task, added as work happens.
 | Fri 22:45 UTC | Task 27: today's date sent with the story; weekdays resolve (Monday night gave 2026-12-14 live; 180 tests passing). Conflicts with CLAUDE.md 'AI never calculates dates' | worked |
 | Fri 23:05 UTC | Task 28: place of arrest kept apart from place held (bug 4); sample story tested (183 Python, 16 frontend tests passing; live check OK) | worked |
 | Thu 23:20 UTC | Bugs 3, 5 and 6: Lagos date to Gemini and in the clock; Clinic workspace only for lawyer or NGO (206 SQLite, 204 Postgres with 2 skipped, 20 frontend tests passing) | worked (Bug 2 still open; no browser check) |
+| Fri 00:30 UTC | Day phrases become dates in code (yesterday, last week Monday, this week Monday); place of arrest and place held are saved; merged PR #13, Lagos-date and device branches (253 SQLite, 251 Postgres with 2 skipped, 27 frontend tests passing) | worked in tests; lost-device search not built |
