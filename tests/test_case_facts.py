@@ -59,7 +59,7 @@ def test_unanswered_facts_come_back_as_null():
     assert data["arraignment_date"] is None
 
 
-def test_list_returns_saved_cases_in_order():
+def test_list_returns_saved_cases_and_the_samples():
     _case("SAMPLE-LIST-A")
     _case("SAMPLE-LIST-B")
     codes = [c["case_code"] for c in client.get("/cases").json()["cases"]]
@@ -98,3 +98,14 @@ def test_arrest_time_is_stored_and_does_not_change_the_deadlines():
 
 def test_a_bad_arrest_time_is_refused():
     assert _case("SAMPLE-TIME-3", arrest_time="25:99").status_code == 422
+
+
+def test_list_is_never_empty_on_a_fresh_database():
+    codes = [c["case_code"] for c in client.get("/cases").json()["cases"]]
+    assert {"SAMPLE-001", "SAMPLE-002", "SAMPLE-003"} <= set(codes)
+
+
+def test_a_saved_case_is_listed_after_the_samples_are_added():
+    saved = _case("SAMPLE-LIST-C").json()
+    cases = client.get("/cases").json()["cases"]
+    assert any(c["id"] == saved["id"] for c in cases)

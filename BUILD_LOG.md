@@ -706,6 +706,9 @@ run ist on vercel
 
 ---
 
+### Task 24: Saved cases after Save (GET /cases includes samples; frontend keeps the saved case)
+
+**Time:** Fri 22:20 UTC
 ### Task 26: "Arrest recorded" is unknown without a record date (fix for bug 2)
 
 **Time:** Fri 22:30 UTC
@@ -724,6 +727,21 @@ run ist on vercel
 **Prompt I gave the agent:**
 
 ```
+After POST /cases succeeds, GET /cases returns [] and the UI shows 'No case yet'. Make GET /cases include sample cases. Also, SQLite on Vercel doesn't persist between requests, so either move to a hosted database (e.g. Vercel Postgres or Turso) or keep the demo's sample cases in the frontend state as a fallback.
+```
+
+**Cause:** on Vercel each request can run on a new instance with an empty `/tmp` database. The case saved by POST is on one instance and GET /cases reads another. The app then cleared the case, which showed "No case yet".
+
+**What the agent produced:**
+- `app/main.py`: `GET /cases` adds the three samples from `data/sample_cases.json` to the database if they are missing, so the list is never empty.
+- `frontend/src/App.tsx`: a case saved in this session is kept if the server's list does not show it. If the case is really gone, the clock shows "This case is not on the server any more. Start a case again." instead of "No case yet".
+- `tests/test_case_facts.py`: the list test now expects the samples, and new tests check the empty-database case.
+
+**Not done:** a hosted database (Turso or Vercel Postgres). It needs an account and a connection setting, which the agent cannot create. Until then, a case saved on Vercel can disappear on the next request.
+
+**How it was tested:** `python -m pytest -q`: **180 passed in 2.04s**. `npx vitest run`: **16 passed**. `npx tsc --noEmit` and `npm run build`: pass. The built app in `frontend/dist` is updated and committed.
+
+**Result:** partly worked. The list shows the samples. A saved case stays on screen, but on Vercel it is not kept on the server.
 Rules with no completion date that a family can't know (like 'Arrest recorded' s.15(2)) should return status 'unknown' with the message 'Ask the police station', not 'passed'.
 
 fix
@@ -1467,6 +1485,7 @@ One line per task, added as work happens.
 | Fri 12:48 UTC | Task 8: POST /cases/extract with sample fallback (83 tests passing) | worked |
 | Fri 12:57 UTC | Task 9: YarnGPT voice, Listen and Record (108 tests passing; live test not run) | partly worked |
 | Fri 14:33 UTC | Task 10: The clock, POST /cases and GET /cases/{id}/clock, samples only (120 tests passing) | worked |
+| Fri 22:20 UTC | Task 24: GET /cases includes samples; saved case kept in the frontend if the list lacks it (180 tests passing); hosted database not done | partly worked |
 | Fri 22:30 UTC | Task 26: arrest recorded is unknown with the message 'Ask the police station' when no record date (bug 2); 6 of 7 ACJA quotes are not verbatim in /laws (178 Python, 16 frontend tests passing) | worked (quotes open) |
 | Fri 22:18 UTC | Task 29: case codes KW-NNNN (bug 5); full flow at 360px run locally (183 Python, 16 frontend tests passing); not yet run on Vercel | partly worked |
 | Fri 22:41 UTC | Task 30: Postgres storage (POSTGRES_URL); 183 SQLite and 181 (+2 skipped) Postgres tests passing; case survives a restart locally; Vercel Postgres still to be created | worked (needs Vercel database) |
