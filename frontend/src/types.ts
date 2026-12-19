@@ -52,11 +52,15 @@ export interface Extraction {
   label: string | null;
   fields: {
     arrest_date: string | null;
+    arrest_time: string | null; // HH:MM
     place_of_arrest: string | null;
     place_held: string | null;
     charge: string | null;
+    police_bail_or_court_date: string | null; // the FIRST court appearance, never the next one
     remand_order_date: string | null;
-    court_appearance_date: string | null;
+    court_appearance_date: string | null; // the NEXT court date
+    still_on_remand: "yes" | "no" | null;
+    remand_extended: "yes" | "no" | null;
   };
   warnings: string[];
   notice: string;

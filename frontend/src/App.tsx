@@ -5,7 +5,7 @@ import { getClock, getVoiceStatus, listCases } from "./api";
 import type { Clock, Extraction, Relation, SavedCase } from "./types";
 import { AID_URL, BottomNav, Footer, Header, Sidebar, type NavItem } from "./components/Chrome";
 import { useT } from "./i18n";
-import { EMPTY_DETAILS, SAMPLE_STORY, type Details } from "./lib/content";
+import { EMPTY_DETAILS, SAMPLE_STORY, type Answer, type Details } from "./lib/content";
 import StartScreen from "./screens/StartScreen";
 import ConfirmScreen from "./screens/ConfirmScreen";
 import ClockScreen from "./screens/ClockScreen";
@@ -159,14 +159,20 @@ export default function App() {
         .filter(([, value]) => !value)
         .map(([key]) => key),
     );
+    // A yes/no answer the story does not give stays "Not sure" (unknown), never a guess.
+    const answer = (value: "yes" | "no" | null): Answer => value ?? "unknown";
     setDetails({
       ...EMPTY_DETAILS,
       arrest: result.fields.arrest_date ?? "",
+      arrestTime: result.fields.arrest_time ?? "",
       placeOfArrest: result.fields.place_of_arrest ?? "",
       place: result.fields.place_held ?? "",
       charge: result.fields.charge ?? "",
+      policeBailOrCourt: result.fields.police_bail_or_court_date ?? "",
       remand: result.fields.remand_order_date ?? "",
       court: result.fields.court_appearance_date ?? "",
+      stillOnRemand: answer(result.fields.still_on_remand),
+      remandExtended: answer(result.fields.remand_extended),
     });
     go("confirm");
   }

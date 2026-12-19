@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from datetime import date
 from typing import Any, Optional
 
@@ -23,21 +24,41 @@ load_dotenv()
 
 NOTICE = "This is guidance, not legal advice."
 AI_BUSY = "The AI service did not answer. It may be busy. Wait a minute and try again."
-FIELDS = ("arrest_date", "place_of_arrest", "place_held", "charge", "remand_order_date", "court_appearance_date")
-DATE_FIELDS = ("arrest_date", "remand_order_date", "court_appearance_date")
+FIELDS = (
+    "arrest_date", "arrest_time", "place_of_arrest", "place_held", "charge",
+    "police_bail_or_court_date", "remand_order_date", "court_appearance_date",
+    "still_on_remand", "remand_extended",
+)
+DATE_FIELDS = ("arrest_date", "police_bail_or_court_date", "remand_order_date", "court_appearance_date")
+TIME_FIELDS = ("arrest_time",)
+YES_NO_FIELDS = ("still_on_remand", "remand_extended")
+# The shape the model must return: every field, a string or null. Yes/no fields take "yes" or "no" only.
+RESPONSE_SCHEMA = {
+    "type": "OBJECT",
+    "properties": {
+        **{name: {"type": "STRING", "nullable": True} for name in FIELDS if name not in YES_NO_FIELDS},
+        **{name: {"type": "STRING", "nullable": True, "enum": ["yes", "no"]} for name in YES_NO_FIELDS},
+    },
+    "required": list(FIELDS),
+}
 SAMPLE_STORIES_PATH = os.path.join(os.path.dirname(__file__), "..", "data", "sample_stories.json")
 
 INSTRUCTIONS = """You read a family's account of an arrest in Nigeria. The account may be in English or Pidgin.
 Return only a JSON object with exactly these keys:
 - "arrest_date": the date of arrest, as YYYY-MM-DD, or null
+- "arrest_time": the time of arrest in 24-hour form HH:MM. "around 10pm" is "22:00". Or null
 - "place_of_arrest": the place where the person was arrested (a street, area or town), or null
 - "place_held": only the police station or custodial centre where the person is held now, or null. Not the place of arrest.
-- "charge": the offence the person is charged with, in the words of the account, or null
+- "charge": the offence the person has been formally charged with, in the words of the account, or null. A suspicion or a claim that something was stolen is not a charge.
+- "police_bail_or_court_date": the date of the FIRST court appearance, or of release on police bail. For example "took him to the Magistrate Court on 4 December" gives the first court date. It is never the next court date.
 - "remand_order_date": the date the magistrate or court remanded the person in custody, as YYYY-MM-DD, or null
-- "court_appearance_date": the next court date, as YYYY-MM-DD, or null
+- "court_appearance_date": the NEXT court date only, as YYYY-MM-DD, or null
+- "still_on_remand": "yes" if the account says the person is still held, still inside, or still in custody. "no" if the account says the person has been released. Otherwise null.
+- "remand_extended": "yes" if the account says the remand was extended. "no" if the account says nobody has asked for an extension, or that it was not extended. Otherwise null.
 
 Rules:
-- Use only what the account says. If it does not say, use null. Do not guess.
+- Use only what the account says. Use null only when the account does not say. Do not guess.
+- A date given with a day and month is a date: copy it as YYYY-MM-DD, using the year the account gives or the year of the arrest.
 - Use [PERSON-n] codes exactly as they appear. Never write a person's name.
 - A date the account states: copy it as YYYY-MM-DD.
 - A day phrase with no calendar date (for example "yesterday", "last week Monday" or "Monday night"): use null. Do not work out the date; the app does that from the phrase.
@@ -87,7 +108,7 @@ def _empty_fields() -> dict:
 
 
 def _check_fields(raw: Any) -> tuple[dict, list[str]]:
-    """Keep only the known fields. Dates that are not valid ISO dates become null, with a warning."""
+    """Keep only the known fields, and check each one. A value that is not valid is left empty, with a warning."""
     if not isinstance(raw, dict):
         raise ExtractionError("model reply was not a JSON object")
     fields = _empty_fields()
@@ -101,8 +122,25 @@ def _check_fields(raw: Any) -> tuple[dict, list[str]]:
                 fields[name] = date.fromisoformat(str(value)).isoformat()
             except ValueError:
                 warnings.append(f"{name} was not a valid date and was left empty")
+        elif name in TIME_FIELDS:
+            if re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(value).strip()):
+                fields[name] = str(value).strip()
+            else:
+                warnings.append(f"{name} was not a time as HH:MM and was left empty")
+        elif name in YES_NO_FIELDS:
+            answer = str(value).strip().lower()
+            if answer in ("yes", "no"):
+                fields[name] = answer
+            else:
+                warnings.append(f"{name} was not yes or no and was left empty")
         else:
             fields[name] = str(value)
+    # The first court appearance is never the next court date. If the model gives the next date
+    # as the first one, the first one is dropped rather than shown as the wrong date.
+    first, nxt = fields.get("police_bail_or_court_date"), fields.get("court_appearance_date")
+    if first and nxt and first >= nxt:
+        fields["police_bail_or_court_date"] = None
+        warnings.append("the first court date was on or after the next court date, so it was left empty. Check it.")
     return fields, warnings
 
 
@@ -165,7 +203,7 @@ def extract_case_fields(story: str, names: list[str] | None = None, today: date 
         response = client.models.generate_content(
             model=model,
             contents=payload,
-            config=types.GenerateContentConfig(response_mime_type="application/json"),
+            config=types.GenerateContentConfig(response_mime_type="application/json", response_schema=RESPONSE_SCHEMA),
         )
     except Exception as exc:  # the service can be busy or unreachable; say so instead of a server error
         raise ExtractionError(AI_BUSY) from exc
