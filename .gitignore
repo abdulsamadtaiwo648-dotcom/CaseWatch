@@ -1,6 +1,6 @@
 # Secrets: never commit
 .env
-
+.env.development.local
 # Python
 __pycache__/
 *.py[cod]
