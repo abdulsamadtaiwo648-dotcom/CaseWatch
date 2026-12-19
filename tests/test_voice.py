@@ -367,3 +367,18 @@ def test_record_route_returns_the_english_version_next_to_the_transcript(fake):
     body = client.post("/voice/transcribe", files=_upload(), data={"names": ["Kunle Ayodele"]}).json()
     assert body["transcript"] == PIDGIN_STORY
     assert body["translation"]["text"] == "My brother, Kunle Ayodele, was arrested."
+
+
+def test_a_refused_field_from_yarngpt_is_named_in_the_error(key_set):
+    fake = FakeYarn(prepare_status=422)
+    def handler(request):
+        if request.url.path == "/api/v1/tts/prepare":
+            return httpx.Response(422, json={"error": {"code": "INVALID_INPUT", "message": "request validation failed",
+                "details": {"errors": [{"field": "output_format", "message": "must be mp3 or wav"}]}}})
+        return fake.handler(request)
+    client_ = httpx.Client(base_url=voice.BASE_URL, transport=httpx.MockTransport(handler))
+    with pytest.raises(voice.VoiceError) as exc:
+        voice.prepare_tts("Your case has a court date.", "pcm", client=client_)
+    assert "output_format" in str(exc.value)
+    assert "INVALID_INPUT" in str(exc.value)
+    assert exc.value.status == 422

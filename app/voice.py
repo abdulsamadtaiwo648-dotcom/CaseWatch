@@ -57,18 +57,29 @@ def _client() -> httpx.Client:
 
 def _error_from(response: httpx.Response) -> VoiceError:
     """Turn a non-success reply into a readable error. Never includes the key."""
-    code, message = None, None
+    code, message, details = None, None, []
     try:
         body = response.json()
         err = body.get("error", body) if isinstance(body, dict) else {}
         if isinstance(err, dict):
             code = err.get("code")
             message = err.get("message")
+            info = err.get("details")
+            # YarnGPT names the fields it refused in details.errors. Keep them, so the page says which field.
+            if isinstance(info, dict) and isinstance(info.get("errors"), list):
+                for item in info["errors"][:5]:
+                    if isinstance(item, dict):
+                        where = item.get("field") or item.get("loc") or item.get("path")
+                        what = item.get("message") or item.get("msg") or item.get("reason")
+                        if where or what:
+                            details.append(f"{where}: {what}" if where and what else str(where or what))
     except ValueError:
         pass
     text = message or f"YarnGPT returned HTTP {response.status_code}"
     if code:
         text = f"{text} ({code})"
+    if details:
+        text = f"{text}. Fields: {'; '.join(details)}"
     status = response.status_code if response.status_code in (401, 402, 403, 404, 409, 422, 429) else 502
     return VoiceError(text, status=status)
 
