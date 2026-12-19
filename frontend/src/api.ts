@@ -182,22 +182,31 @@ export interface ComplaintLetter {
   notice: string;
 }
 
-// The one deadline that ends within 48 hours, with what it is and the action to take. Null when none does.
+// A deadline that ends within 48 hours, with what it is, the one action to take and a draft letter.
+// hours_left counts to 00:00 Lagos time on the deadline date.
+export interface ComingUpLetter {
+  text: string;
+  sent: false;
+  label: string;
+}
+
 export interface ComingUp {
   rule_id: string;
   title: string;
   deadline_date: string;
-  days_left: number;
+  hours_left: number;
   what: string | null;
   action: string | null;
   action_key: string | null; // a message key when the action is the generic one
   source: "gemini" | "sample" | "generic";
   label: string | null;
+  language: string;
   notice: string;
+  letter: ComingUpLetter;
 }
 
 export const getComingUp = (caseId: number, lang: string) =>
-  request<{ case_id: number; today: string; coming_up: ComingUp | null }>(`/cases/${caseId}/coming-up?lang=${lang}`);
+  request<{ case_id: number; now: string; coming_up: ComingUp[] }>(`/cases/${caseId}/coming-up?lang=${lang}`);
 
 export const complaintOffices = () =>
   request<{ note: string; emergency: { number: string; note: string; source_url: string }; offices: ComplaintOffice[] }>("/complaints/offices");

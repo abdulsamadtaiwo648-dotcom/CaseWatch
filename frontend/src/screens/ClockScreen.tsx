@@ -31,17 +31,55 @@ function daysPhrase(n: number, t: (key: string, values?: Record<string, string |
   return t(n === 1 ? "unit.day" : "unit.days", { n });
 }
 
+function ComingUpAlert({ item, t }: { item: ComingUp; t: (key: string, values?: Record<string, string | number>) => string }) {
+  const [copyStatus, setCopyStatus] = useState<string | null>(null);
+
+  async function copyLetter() {
+    try {
+      await navigator.clipboard.writeText(item.letter.text);
+      setCopyStatus(t("coming.copied"));
+    } catch {
+      setCopyStatus(t("coming.copyFailed"));
+    }
+  }
+
+  return (
+    <section role="alert" aria-label={t("coming.title")} className="mb-4 rounded-2xl border border-[#e7b64d] bg-[#fff6e2] p-4 text-[#5c3b00] sm:p-5">
+      <p className="text-sm font-bold tracking-[.095em] uppercase">{t("coming.title")}</p>
+      <p className="mt-1 text-lg font-bold">
+        {item.what ?? t("coming.endsOn", { title: item.title, date: formatDate(item.deadline_date) })}
+      </p>
+      <p className="mt-1 text-base">
+        {t("coming.hoursLeft", { hours: item.hours_left })} · {formatDate(item.deadline_date)}
+      </p>
+      <p className="mt-2 text-base">
+        <strong>{t("coming.action")}:</strong> {item.action ?? t(item.action_key ?? "coming.genericAction")}
+      </p>
+      {item.label && <p className="mt-2 text-xs">{item.label}</p>}
+      <details className="mt-3">
+        <summary className="cursor-pointer text-base font-semibold">{t("coming.letter")}</summary>
+        <p className="mt-2 text-xs font-semibold">{item.letter.label}</p>
+        <pre className="mt-2 whitespace-pre-wrap rounded-xl bg-white/70 p-3 text-sm text-[#2b1d00]">{item.letter.text}</pre>
+        <button type="button" className="mt-2 rounded-full border border-[#b8862a] px-4 py-2 text-sm font-semibold" onClick={copyLetter}>
+          {t("coming.copy")}
+        </button>
+        {copyStatus && <p className="mt-2 text-xs" role="status">{copyStatus}</p>}
+      </details>
+    </section>
+  );
+}
+
 export default function ClockScreen({ kase, clock, error, onRead, onAction, onNew }: Props) {
   const [expanded, setExpanded] = useState<number | null>(0);
   const { t, language } = useT();
-  const [coming, setComing] = useState<ComingUp | null>(null);
+  const [coming, setComing] = useState<ComingUp[]>([]);
 
   useEffect(() => {
     if (!kase) return;
     let cancelled = false;
     getComingUp(kase.id, language)
       .then((data) => { if (!cancelled) setComing(data.coming_up); })
-      .catch(() => { if (!cancelled) setComing(null); }); // the alarm is extra: the clock still works without it
+      .catch(() => { if (!cancelled) setComing([]); }); // the alarm is extra: the clock still works without it
     return () => { cancelled = true; };
   }, [kase, clock, language]);
 
@@ -61,21 +99,9 @@ export default function ClockScreen({ kase, clock, error, onRead, onAction, onNe
 
   return (
     <>
-      {coming && (
-        <section role="alert" aria-labelledby="coming-title" className="mb-4 rounded-2xl border border-[#e7b64d] bg-[#fff6e2] p-4 text-[#5c3b00] sm:p-5">
-          <p id="coming-title" className="text-sm font-bold tracking-[.095em] uppercase">{t("coming.title")}</p>
-          <p className="mt-1 text-lg font-bold">
-            {coming.what ?? t("coming.endsOn", { title: coming.title, date: formatDate(coming.deadline_date) })}
-          </p>
-          <p className="mt-1 text-base">
-            {coming.days_left === 0 ? t("coming.today") : t("coming.tomorrow")} · {formatDate(coming.deadline_date)}
-          </p>
-          <p className="mt-2 text-base">
-            <strong>{t("coming.action")}:</strong> {coming.action ?? t(coming.action_key ?? "coming.genericAction")}
-          </p>
-          {coming.label && <p className="mt-2 text-xs">{coming.label}</p>}
-        </section>
-      )}
+      {coming.map((item) => (
+        <ComingUpAlert key={item.rule_id} item={item} t={t} />
+      ))}
       <section className="rounded-2xl bg-ink p-5 text-white sm:p-7">
         <div className="flex items-center justify-between gap-2">
           <span className="text-sm font-bold tracking-[.095em] text-[#b3e2d9] uppercase">{kase.case_code}</span>

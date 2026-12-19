@@ -4,8 +4,8 @@
     "custody_status": "custody",
     "arrest_date": "2026-09-01",
     "court_appearance_date": "2026-10-15",
-    "remand_order_date": "2026-09-03",
-    "remand_review_date": "2026-09-15",
+    "remand_order_date": "2026-12-07",
+    "remand_review_date": null,
     "is_sample": true
   },
   {

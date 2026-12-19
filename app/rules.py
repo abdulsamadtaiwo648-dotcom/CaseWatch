@@ -281,16 +281,31 @@ def find_arrest_day(story: str, today: date) -> Optional[tuple[str, date]]:
     return None
 
 
-# --- the deadline to act on now -----------------------------------------------------------
-# Deadlines are whole dates. A deadline today or tomorrow is within 48 hours of the start of today.
-# A deadline on the day after tomorrow can be up to 72 hours away, so it is not included.
-COMING_UP_DAYS = 1
+# --- deadlines that are coming up: within 48 hours, counted from 00:00 Lagos time on the deadline date ---
+# A deadline date is taken to start at 00:00 (Africa/Lagos). The alarm counts the hours from now to that moment.
+COMING_UP_HOURS = 48
 
 
-def next_within_48_hours(results: list[DeadlineResult]) -> Optional[DeadlineResult]:
-    """The deadline that ends soonest, if it ends today or tomorrow and is not met, passed or unknown."""
-    candidates = [
-        r for r in results
-        if r.status in (DUE_SOON, UPCOMING) and r.days_left is not None and 0 <= r.days_left <= COMING_UP_DAYS
-    ]
-    return min(candidates, key=lambda r: (r.days_left, r.deadline_date)) if candidates else None
+def deadline_instant(deadline: date) -> datetime:
+    """The moment a deadline date counts from: 00:00 on that day, Africa/Lagos time."""
+    return datetime(deadline.year, deadline.month, deadline.day, tzinfo=NIGERIA)
+
+
+def hours_until(result: DeadlineResult, now: datetime) -> Optional[float]:
+    """Hours from `now` until the deadline moment. Negative once it has passed. None if no date is known."""
+    if result.deadline_date is None:
+        return None
+    return (deadline_instant(result.deadline_date) - now.astimezone(NIGERIA)).total_seconds() / 3600
+
+
+def coming_up(results: list[DeadlineResult], now: datetime) -> list[tuple[DeadlineResult, float]]:
+    """The deadlines that are not yet reached and fall within COMING_UP_HOURS, soonest first.
+    Met, unknown and passed deadlines are never coming up."""
+    found = []
+    for r in results:
+        if r.status in (MET, MET_LATE, UNKNOWN):
+            continue
+        hours = hours_until(r, now)
+        if hours is not None and 0 < hours <= COMING_UP_HOURS:
+            found.append((r, hours))
+    return sorted(found, key=lambda pair: pair[1])

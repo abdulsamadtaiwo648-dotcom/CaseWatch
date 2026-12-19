@@ -1598,6 +1598,66 @@ Live test after deploy: a new case still gets KW-0002, so codes are still sequen
 
 ---
 
+### Feature: Remand alarm: deadlines within 48 hours, counted from 00:00 Lagos
+
+**Time:** Sat 10:59 UTC
+
+**Prompt I gave the agent:**
+
+```
+Build the Remand Alarm feature end to end.
+
+1. For each case, check every deadline from rules.json. If any deadline is within 48 hours from now, mark it as 'Coming up'.
+2. On the case clock screen, show a yellow 'Coming up' alert for deadlines within 48 hours, above the red 'Passed' alerts. The alert says what deadline is approaching and when, in plain language written by Gemini in the user's chosen language (Pidgin, Yoruba, Hausa, Igbo, or English).
+3. The alert includes a draft request letter for that specific deadline (e.g. 'Application for arraignment before the 14-day remand limit expires on [date]').
+4. Add an endpoint GET /alarms/check that scans all cases and returns which ones have deadlines coming up within 48 hours. This is what a future SMS notification would call.
+5. For the demo: change the sample case so the remand_order_date is 2026-12-07 (12 days ago). That way the 14-day first remand review deadline (2026-12-21) is 2 days from now, and the alarm fires.
+6. Write tests: a case with a deadline in 47 hours triggers the alarm, a case with a deadline in 49 hours does not, a case with a passed deadline shows 'Passed' not 'Coming up'.
+7. Log everything in BUILD_LOG.md.
+```
+
+Answer to the open question (what "within 48 hours" counts from):
+
+```
+(00:00, Lagos)
+```
+
+Then:
+
+```
+once you are done merge all openn pr
+```
+
+**Correction to an earlier answer:** I said the remand deadline was 46 hours away from 10:00 on 19 December. That was wrong. The deadline is 00:00 on 21 December, Lagos time, so from 10:00 on 19 December it is **38 hours** away.
+
+**What the agent produced:**
+- `app/rules.py`: deadlines are counted in hours from 00:00 Africa/Lagos on the deadline date. `coming_up(results, now)` keeps deadlines that have not passed and are 48 hours or less away, soonest first. Met and unknown deadlines are never listed.
+- `app/coming_up.py`: for each one, the date, the hours left, and one action. Gemini writes the words in the chosen language, and every quoted phrase must appear in the law text in `/laws`. If the law text is not there (the remand rule's quote is not word-for-word in `/laws`), the alarm shows the date and a general action only. Each alarm also has a draft request letter, marked as a draft and not sent, with placeholders.
+- `app/main.py`:
+  - `GET /cases/{case_id}/coming-up?now=&lang=`: device-scoped, returns a list.
+  - `GET /alarms/check?now=`: for the future SMS step. It needs the header `X-Alarm-Token` equal to the `ALARM_CHECK_TOKEN` setting (503 if the setting is missing, 401 if the token is wrong). It returns only case codes and deadline dates and hours, with no names, no letters and no AI.
+- `data/sample_cases.json`: SAMPLE-001 `remand_order_date` is now 2026-12-07. The old review date (2026-09-15) was before it, so it was cleared; the court date (2026-10-15) is unchanged.
+- `app/seed.py`: the demo sample rows in the database get the new remand date.
+- `vercel.json`: `/alarms` is sent to the backend.
+- `frontend/src/api.ts`: `getComingUp` returns a list, with `hours_left` and `letter`.
+- `frontend/src/screens/ClockScreen.tsx`: a yellow "Coming up" alert for each deadline, above the red Passed alerts. It shows the hours left, the action and the draft letter with a Copy button.
+- `frontend/src/i18n/coming.ts`: new strings in all four languages (drafts for native review).
+- `frontend/src/routes.test.ts`: `/alarms/check` is the only backend route the browser does not call, because it needs a secret token. The test lists it as an exception with the reason.
+- `tests/test_coming_up.py` (rewritten for hours) and `tests/test_models.py` (sample remand status is now "due soon").
+
+**How it was tested:**
+- Deadline in 47 hours (from 01:00 on 19 December): triggers the alarm. Deadline in 49 hours (from 23:00 on 18 December): no alarm. Passed (10:00 on 21 December): shown as Passed, not Coming up.
+- `python -m pytest -q` (SQLite): **342 passed, 1 skipped**.
+- `POSTGRES_URL=... python -m pytest -q` (local PostgreSQL 16): **341 passed, 2 skipped**.
+- `python -m pyflakes app tests`: clean.
+- `cd frontend && npx tsc --noEmit`: clean. `npx vitest run`: **45 passed**. `npm run build`: built, and `frontend/dist` is rebuilt.
+
+**Result:** worked in tests. Not checked on the live site, and the Gemini wording has not been checked against a real key.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -1704,3 +1764,4 @@ One line per task, added as work happens.
 | Fri 09:00 UTC | 'Coming up' alarm: the one deadline ending today or tomorrow, with what it is and the one action; Gemini writes it in the chosen language from the law text only; generic action when the law text is not in /laws (330 SQLite, 329 Postgres with 2 skipped, 45 frontend passing) | worked in tests; live model not yet checked |
 | Fri 08:00 UTC | Random case codes KW-XXXX-XX (no O, 0, I, 1); older KW-NNNN codes keep working; collisions retried (321 SQLite, 320 Postgres with 2 skipped, 45 frontend passing) | worked in tests |
 | Fri 10:00 UTC | New case codes on the live site were still KW-0002: the random-code change had not been merged. Merged it; added a 20-case test and a secrets test (323 SQLite, 322 Postgres with 2 skipped) | worked in tests; redeploy and a live check still needed |
+| Sat 10:59 UTC | Remand alarm: deadlines within 48 hours from 00:00 Lagos, list per case, draft letter, token-protected /alarms/check (342 SQLite, 341 Postgres with 2 skipped, 45 frontend passing) | worked in tests; live model not yet checked |

@@ -104,7 +104,7 @@ def test_seeded_cases_give_expected_deadline_statuses(tmp_path):
         assert statuses("SAMPLE-001") == {
             "const_s35_custody_court": MET,
             "acja_s15_2_arrest_recorded": UNKNOWN,
-            "acja_s296_remand_14_days": MET,
+            "acja_s296_remand_14_days": DUE_SOON,  # remand 2026-12-07: the 14-day review is due 2026-12-21
         }
         # Custody from 2026-10-20: deadline 2026-12-20, two days after `today`: due soon.
         assert statuses("SAMPLE-002") == {
