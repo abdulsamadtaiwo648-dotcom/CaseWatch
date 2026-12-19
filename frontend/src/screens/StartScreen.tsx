@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { extractStory, transcribeRecording } from "../api";
 import Icon from "../components/Icon";
+import { useT } from "../i18n";
 import { StepBar } from "../components/Chrome";
 import { RELATIONS, SAMPLE_STORY, STEP_NAMES } from "../lib/content";
 import type { Extraction, Relation } from "../types";
@@ -33,10 +34,11 @@ function namesList(text: string): string[] {
   return text.split(",").map((s) => s.trim()).filter(Boolean);
 }
 
-const READING_STEPS = ["Finding the arrest date", "Finding where they are held", "Checking the charge"];
+const READING_STEPS = ["start.reading1", "start.reading2", "start.reading3"];
 
 export default function StartScreen(props: Props) {
   const { step, relation, setRelation, story, setStory, attachment, setAttachment, names, setNames, voiceEnabled, onExtracted, notice, setNotice } = props;
+  const { t } = useT();
   const [englishVersion, setEnglishVersion] = useState("");
   const [reading, setReading] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -50,7 +52,7 @@ export default function StartScreen(props: Props) {
 
   async function readStory() {
     if (!story.trim() && !attachment) {
-      setNotice("Tell us what happened or attach a paper to continue.");
+      setNotice(t("start.noStory"));
       storyBox.current?.focus();
       return;
     }
@@ -86,7 +88,7 @@ export default function StartScreen(props: Props) {
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (err) {
-      setNotice(`The microphone is not available: ${(err as Error).message}`);
+      setNotice(t("start.mic", { error: (err as Error).message }));
       return;
     }
     const chunks: Blob[] = [];
@@ -103,7 +105,7 @@ export default function StartScreen(props: Props) {
         if (result.transcript) setStory(result.transcript);
         setEnglishVersion(result.translation?.text ?? ""); // shown only when there is a translation
         if (result.extraction) onExtracted(result.extraction);
-        else setNotice("No speech was heard in the recording.");
+        else setNotice(t("start.noSpeech"));
       } catch (err) {
         setNotice((err as Error).message);
       } finally {
@@ -113,7 +115,7 @@ export default function StartScreen(props: Props) {
     mediaRecorder.start();
     recorder.current = mediaRecorder;
     setRecording(true);
-    setNotice("Recording… tap Stop when you are done.");
+    setNotice(t("start.recording"));
   }
 
   function attachFile(selected: File | undefined) {
@@ -122,10 +124,10 @@ export default function StartScreen(props: Props) {
     if (selected.type === "text/plain" || selected.name.endsWith(".txt")) {
       void selected.slice(0, 20000).text()
         .then((body) => setStory(story ? `${story}\n${body}` : body))
-        .catch(() => setNotice("Could not read the file. You can type the details instead."));
+        .catch(() => setNotice(t("start.fileError")));
       setNotice("");
     } else {
-      setNotice("Paper attached for this session. This demo cannot read scanned documents.");
+      setNotice(t("start.paperDemo"));
     }
     if (file.current) file.current.value = "";
   }
@@ -136,19 +138,19 @@ export default function StartScreen(props: Props) {
       <section className={`${card} px-4 py-5 sm:px-6 lg:p-7`} aria-labelledby="start-title">
         <div className="mb-3 hidden size-12 place-items-center rounded-xl bg-[#e8f4f0] text-teal lg:grid"><Icon name="file" size={24} /></div>
         <h1 id="start-title" ref={heading} tabIndex={-1} className="max-w-[490px] text-[28px] leading-[1.22] font-bold tracking-[-.035em] outline-none lg:text-[32px]">
-          Has someone been arrested? Tell us what happened.
+          {t("start.heading")}
         </h1>
-        <p className="mt-2 max-w-[52ch] text-base leading-relaxed text-muted">Start with what you know. You can check the details before opening the detention clock.</p>
+        <p className="mt-2 max-w-[52ch] text-base leading-relaxed text-muted">{t("start.intro")}</p>
         <div className="my-5 border-t border-line" />
 
         <fieldset disabled={reading}>
-          <legend className="mb-2 text-base font-semibold">Who are you to this person?</legend>
+          <legend className="mb-2 text-base font-semibold">{t("start.relation")}</legend>
           <div className="flex flex-wrap gap-2">
             {RELATIONS.map(([value, text]) => (
               <button key={value} type="button" onClick={() => setRelation(value)} aria-pressed={relation === value}
                 className={`min-h-11 rounded-full border px-3.5 py-2 text-base font-medium transition ${relation === value ? "border-[#8bbdb4] bg-[#e0f1eb] text-[#125c54]" : "border-[#d7dfe1] bg-white hover:bg-[#f0f5f4]"}`}>
                 {relation === value && <span className="mr-1.5 inline-flex align-[-2px]"><Icon name="check" size={15} /></span>}
-                {text}
+                {t(text)}
               </button>
             ))}
           </div>
@@ -156,68 +158,68 @@ export default function StartScreen(props: Props) {
 
         <div className="mt-5">
           <div className="flex flex-wrap items-center justify-between gap-x-2">
-            <label htmlFor="story" className="text-base font-semibold">What happened?</label>
+            <label htmlFor="story" className="text-base font-semibold">{t("start.storyLabel")}</label>
             <button type="button" disabled={reading} className={`${link} text-sm`}
               onClick={() => { setStory(SAMPLE_STORY); if (!relation) setRelation("family"); setNotice(""); storyBox.current?.focus(); }}>
-              Use a sample story
+              {t("start.sample")}
             </button>
           </div>
-          <p id="story-help" className="mb-2 text-base leading-snug text-muted">If you know, include when they were arrested, where they are now, and whether they’ve been to court.</p>
+          <p id="story-help" className="mb-2 text-base leading-snug text-muted">{t("start.storyHelp")}</p>
           <textarea ref={storyBox} id="story" aria-describedby="story-help" disabled={reading} value={story}
             onChange={(e) => { setStory(e.target.value); setNotice(""); }}
-            placeholder={`Example: ${SAMPLE_STORY}`}
+            placeholder={t("start.example", { story: SAMPLE_STORY })}
             className={`${field} min-h-[108px] resize-y bg-[#fafbf9] leading-relaxed`} />
           {englishVersion && (
             <p className="mt-2 rounded-xl bg-[#f4f4f4] p-3 text-sm">
-              <strong>English version, to check:</strong> {englishVersion}
+              <strong>{t("start.englishVersion")}</strong> {englishVersion}
             </p>
           )}
         </div>
 
         <div className="mt-5">
-          <label htmlFor="names" className="text-base font-semibold">Names of people in the account</label>
-          <p id="names-help" className="mb-2 text-base leading-snug text-muted">Write each name, separated by commas. Names are replaced with codes before anything is sent to the AI. Names you do not list are not removed.</p>
-          <input id="names" aria-describedby="names-help" value={names} onChange={(e) => setNames(e.target.value)} placeholder="e.g. Tunde Ayodele, Grace Eze"
+          <label htmlFor="names" className="text-base font-semibold">{t("start.namesLabel")}</label>
+          <p id="names-help" className="mb-2 text-base leading-snug text-muted">{t("start.namesHelp")}</p>
+          <input id="names" aria-describedby="names-help" value={names} onChange={(e) => setNames(e.target.value)} placeholder={t("start.namesPlaceholder")}
             className="w-full rounded-xl border border-[#cbd5d7] bg-white px-4 py-3 text-base text-ink placeholder:text-[#566476]" />
         </div>
 
         <div className="mt-2 grid grid-cols-2 gap-2.5">
           {voiceEnabled && (
             <button type="button" className={secondary} onClick={toggleRecording} disabled={busy || reading}>
-              <span className="text-teal"><Icon name="mic" size={18} /></span>{recording ? "Stop recording" : "Record voice"}
+              <span className="text-teal"><Icon name="mic" size={18} /></span>{recording ? t("start.recordStop") : t("start.record")}
             </button>
           )}
           <button type="button" className={secondary} onClick={() => file.current?.click()} disabled={reading}>
-            <span className="text-teal"><Icon name="file" size={18} /></span>Upload a paper
+            <span className="text-teal"><Icon name="file" size={18} /></span>{t("start.upload")}
           </button>
           <input ref={file} type="file" accept="image/*,application/pdf,.txt" hidden onChange={(e) => attachFile(e.currentTarget.files?.[0])} />
         </div>
         {attachment && (
           <div className="mt-2 flex items-center justify-between gap-2 rounded-lg bg-[#edf5f3] px-3 text-sm">
             <span className="min-w-0 truncate">{attachment}</span>
-            <button type="button" className={`${link} shrink-0 text-sm`} onClick={() => setAttachment("")} disabled={reading}>Remove</button>
+            <button type="button" className={`${link} shrink-0 text-sm`} onClick={() => setAttachment("")} disabled={reading}>{t("start.remove")}</button>
           </div>
         )}
 
         {reading ? (
           <div className="mt-5 rounded-xl border border-[#c7e1db] bg-[#eef7f4] px-4 py-3" role="status">
-            <p className="font-semibold">Reading your story</p>
-            <p className="mt-1 mb-2 text-sm text-muted">You’ll review what we find before it goes on the clock.</p>
+            <p className="font-semibold">{t("start.readingTitle")}</p>
+            <p className="mt-1 mb-2 text-sm text-muted">{t("start.readingHelp")}</p>
             {READING_STEPS.slice(0, progress + 1).map((text, i) => (
               <div key={text} className="flex min-h-8 items-center gap-2 text-base">
                 <span className="text-teal"><Icon name={i < progress ? "check" : "clock"} size={17} /></span>
-                {text}{i < progress ? " ✓" : "…"}
+                {t(text)}{i < progress ? " ✓" : "…"}
               </div>
             ))}
-            <button type="button" className={link} onClick={cancelReading}>Cancel</button>
+            <button type="button" className={link} onClick={cancelReading}>{t("start.cancel")}</button>
           </div>
         ) : (
           <>
             <button type="button" className={`${primary} mt-5`} onClick={readStory} disabled={busy}>
-              Read my story <Icon name="arrow" size={19} />
+              {t("start.read")} <Icon name="arrow" size={19} />
             </button>
             <p className="mt-2.5 flex items-start gap-2 text-sm leading-snug text-muted lg:hidden">
-              <Icon name="lock" size={17} />Use made-up details. Cases are saved as samples only.
+              <Icon name="lock" size={17} />{t("start.demoNote")}
             </p>
           </>
         )}

@@ -4,7 +4,8 @@ import { useState } from "react";
 import Icon from "../components/Icon";
 import Chip from "../components/Chip";
 import ClockArt from "../components/ClockArt";
-import { DOT_CLASS, STATUS_HELP, type DesignStatus } from "../lib/status";
+import { DOT_CLASS, type DesignStatus } from "../lib/status";
+import { useT } from "../i18n";
 import { buildMilestones, summarise } from "../lib/milestones";
 import type { Clock, SavedCase } from "../types";
 
@@ -23,20 +24,26 @@ interface Props {
   onNew: () => void;
 }
 
+// "1 day" or "5 days", in the chosen language.
+function daysPhrase(n: number, t: (key: string, values?: Record<string, string | number>) => string): string {
+  return t(n === 1 ? "unit.day" : "unit.days", { n });
+}
+
 export default function ClockScreen({ kase, clock, error, onRead, onAction, onNew }: Props) {
   const [expanded, setExpanded] = useState<number | null>(0);
+  const { t } = useT();
 
   if (!kase) {
     return (
       <section className={`${card} p-5`} aria-labelledby="clock-title">
-        <h1 id="clock-title" className="text-[28px] font-bold tracking-[-.035em]">No case yet</h1>
-        <p className="mt-2 text-base text-muted">Start a case to see its detention clock.</p>
-        <button type="button" className={`${primary} mt-4`} onClick={onNew}><Icon name="plus" />Start a case</button>
+        <h1 id="clock-title" className="text-[28px] font-bold tracking-[-.035em]">{t("clock.noCase")}</h1>
+        <p className="mt-2 text-base text-muted">{t("clock.startToSee")}</p>
+        <button type="button" className={`${primary} mt-4`} onClick={onNew}><Icon name="plus" />{t("clock.startCase")}</button>
       </section>
     );
   }
 
-  const views = buildMilestones(kase, clock);
+  const views = buildMilestones(kase, clock, t);
   const { passed, overdue } = summarise(views, clock);
   const custody = clock?.days_in_custody ?? null;
 
@@ -45,16 +52,16 @@ export default function ClockScreen({ kase, clock, error, onRead, onAction, onNe
       <section className="rounded-2xl bg-ink p-5 text-white sm:p-7">
         <div className="flex items-center justify-between gap-2">
           <span className="text-sm font-bold tracking-[.095em] text-[#b3e2d9] uppercase">{kase.case_code}</span>
-          <span className="rounded-full bg-[#24354b] px-2.5 py-1 text-xs font-semibold text-[#e0e9f3]">Sample case</span>
+          <span className="rounded-full bg-[#24354b] px-2.5 py-1 text-xs font-semibold text-[#e0e9f3]">{t("clock.sample")}</span>
         </div>
         <h1 id="clock-title" tabIndex={-1} className="mt-3 text-[28px] leading-[1.22] font-bold tracking-[-.035em] outline-none lg:text-[32px]">
-          {custody === null ? "Not in custody" : `Held for ${custody} ${custody === 1 ? "day" : "days"}`}
+          {custody === null ? t("clock.notInCustody") : t("clock.heldFor", { days: daysPhrase(custody, t) })}
         </h1>
         <p className="mt-4 flex items-center gap-2 text-[22px] font-semibold text-[#c9f2e9]">
           <Icon name="clock" size={23} />
-          {kase.arrest_date ? "Counted from the arrest date" : "Arrest date not confirmed"}
+          {kase.arrest_date ? t("clock.countedFrom") : t("clock.arrestNotConfirmed")}
         </p>
-        <p className="mt-1 text-sm text-[#c0cddd]">{clock ? `As of ${clock.today}.` : "Loading the clock…"}</p>
+        <p className="mt-1 text-sm text-[#c0cddd]">{clock ? t("clock.asOf", { date: clock.today }) : t("clock.loading")}</p>
       </section>
 
       {error && <p role="alert" className="mt-4 font-semibold text-[#af151b]">{error}</p>}
@@ -63,22 +70,25 @@ export default function ClockScreen({ kase, clock, error, onRead, onAction, onNe
         <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-[#f1c5c5] bg-[#fcebea] px-4 py-3 text-[#af151b]">
           <Icon name="alert" />
           <div>
-            <p className="text-base font-bold">{passed} {passed === 1 ? "deadline" : "deadlines"} passed{overdue > 0 && ` — ${overdue} ${overdue === 1 ? "day" : "days"} overdue`}</p>
-            <p className="mt-1 text-sm">A passed date is a reason to follow up. It does not mean the person will be released automatically.</p>
+            <p className="text-base font-bold">
+              {t("clock.passed", { count: passed, label: t(passed === 1 ? "deadline.one" : "deadline.many") })}
+              {overdue > 0 && ` ${t("clock.overdue", { days: daysPhrase(overdue, t) })}`}
+            </p>
+            <p className="mt-1 text-sm">{t("clock.passedNote")}</p>
           </div>
         </div>
       )}
 
-      <h2 className="mt-6 text-2xl font-bold tracking-tight">Deadline timeline</h2>
-      <p className="mt-1 text-base text-muted">Open any step to see what it means and what you could ask legal aid.</p>
+      <h2 className="mt-6 text-2xl font-bold tracking-tight">{t("clock.timelineTitle")}</h2>
+      <p className="mt-1 text-base text-muted">{t("clock.timelineHelp")}</p>
 
       <details className={`${card} mt-3 px-3.5`}>
-        <summary className="min-h-11 cursor-pointer py-2.5 text-base font-semibold text-[#096c6b]">What do the status labels mean?</summary>
+        <summary className="min-h-11 cursor-pointer py-2.5 text-base font-semibold text-[#096c6b]">{t("clock.statusSummary")}</summary>
         <dl className="space-y-2 border-t border-line py-3">
           {STATUS_ORDER.map((status) => (
             <div key={status} className="grid grid-cols-[max-content_1fr] items-start gap-2">
               <dt className="w-[92px]"><Chip status={status} /></dt>
-              <dd className="text-sm leading-snug text-muted">{STATUS_HELP[status]}</dd>
+              <dd className="text-sm leading-snug text-muted">{t(`statushelp.${status}`)}</dd>
             </div>
           ))}
         </dl>
@@ -103,14 +113,14 @@ export default function ClockScreen({ kase, clock, error, onRead, onAction, onNe
               </p>
               <button type="button" className={link} aria-expanded={open} aria-controls={`milestone-${view.index}`}
                 onClick={() => setExpanded(open ? null : view.index)}>
-                What does this mean?
+                {t("clock.meaning")}
                 <span className={open ? "rotate-180" : ""}><Icon name="chevron" size={16} /></span>
               </button>
               <div id={`milestone-${view.index}`} hidden={!open} className="border-t border-line py-3">
                 <p className="text-base leading-relaxed text-muted">{view.summary}</p>
                 <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                  <button type="button" className={secondary} onClick={() => onRead(view.index)}>Read the law</button>
-                  <button type="button" className={primary} onClick={onAction}>What can I do?</button>
+                  <button type="button" className={secondary} onClick={() => onRead(view.index)}>{t("clock.readLaw")}</button>
+                  <button type="button" className={primary} onClick={onAction}>{t("clock.whatCanIDo")}</button>
                 </div>
               </div>
             </li>

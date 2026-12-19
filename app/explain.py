@@ -48,6 +48,15 @@ Use only the law text given below. Do not use any other law and do not add facts
 """
 
 
+# The languages the site can show. The law text itself is never translated.
+SITE_LANGUAGE_NAMES = {"en": "English", "ig": "Igbo", "ha": "Hausa", "yo": "Yorùbá"}
+TRANSLATION_NOTE = {
+    "ig": "A nwalere ntụgharị a n'akụkụ iwu ahụ, ya mere a na-egosi nkọwa Bekee.",
+    "ha": "Ba a iya duba fassarar da dokar ba, don haka ana nuna bayanin Turanci.",
+    "yo": "A kò lè ṣàyẹ̀wò ìtumọ̀ náà pẹ̀lú òfin, nítorí náà à ń fi àlàyé Gẹ̀ẹ́sì hàn.",
+}
+
+
 class ExplainError(RuntimeError):
     """The model's reply could not be used."""
 
@@ -104,7 +113,19 @@ def _check_reply(raw: Any, number: Optional[str]) -> str:
     return text
 
 
-def _ask_gemini(rule: dict, result: Any, today: date) -> str:
+def _check_translation(text: str, rule: dict) -> None:
+    """Every phrase in double quotes in a translation must be law text found in /laws.
+
+    The translated explanation may quote the law only word for word. Any other quoted phrase is refused,
+    so a translation cannot change or invent what the law says."""
+    file_name = law_file_for(rule)
+    law = _law_index().get(file_name or "", "")
+    for phrase in re.findall(r"[\"“]([^\"”]+)[\"”]", text):
+        if _normalise(phrase) not in law:
+            raise ExplainError("translation quoted words that are not in the law text")
+
+
+def _ask_gemini(rule: dict, result: Any, today: date, language: str = "en") -> str:
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     model = ai.gemini_model()
 
@@ -115,7 +136,13 @@ def _ask_gemini(rule: dict, result: Any, today: date) -> str:
         f"Days left (negative means passed): {result.days_left if result.days_left is not None else 'not applicable'}"
     )
     law = f"Law text (section {section_number(rule) or 'not stated'}):\n{rule['quote']}"
-    payload = prepare_request([INSTRUCTIONS, law, facts], make_codes([]))
+    instructions = INSTRUCTIONS
+    if language != "en":
+        instructions += (
+            f"\nWrite the explanation in {SITE_LANGUAGE_NAMES[language]}. Keep the section number as it is. "
+            "Put the law text in double quotes exactly as given, in English. Put no other words in double quotes."
+        )
+    payload = prepare_request([instructions, law, facts], make_codes([]))
 
     from google.genai import types
 
@@ -132,11 +159,15 @@ def _ask_gemini(rule: dict, result: Any, today: date) -> str:
         raw = json.loads(response.text or "")
     except json.JSONDecodeError as exc:
         raise ExplainError("model reply was not valid JSON") from exc
-    return _check_reply(raw, section_number(rule))
+    text = _check_reply(raw, section_number(rule))
+    if language != "en":
+        _check_translation(text, rule)
+    return text
 
 
-def explain_rule(rule: dict, result: Any, today: date) -> dict:
-    """Explain one applicable deadline. `result` is the DeadlineResult from rules.evaluate."""
+def explain_rule(rule: dict, result: Any, today: date, language: str = "en") -> dict:
+    """Explain one applicable deadline in the chosen site language.
+    `result` is the DeadlineResult from rules.evaluate. The law quote is always in English."""
     base = {
         "rule_id": rule["id"],
         "title": rule["title"],
@@ -160,8 +191,20 @@ def explain_rule(rule: dict, result: Any, today: date) -> dict:
         return {**base, "law_text_available": True, "explanation": None, "label": SAMPLE_LABEL,
                 "explanation_source": "sample", "reason": None}
 
-    text = _ask_gemini(rule, result, today)
+    note = None
+    served = language
+    if language == "en":
+        text = _ask_gemini(rule, result, today)
+    else:
+        try:
+            text = _ask_gemini(rule, result, today, language)
+        except ExplainError:
+            # The translation could not be checked against the law: show the English explanation instead.
+            text = _ask_gemini(rule, result, today)
+            note = TRANSLATION_NOTE[language]
+            served = "en"
     if not text.endswith(ai.NOTICE):
         text = f"{text}\n\n{ai.NOTICE}"
     return {**base, "law_text_available": True, "explanation": text, "label": None,
-            "explanation_source": "gemini", "reason": None}
+            "explanation_source": "gemini", "reason": None, "language": served,
+            "warnings": base["warnings"] + ([note] if note else [])}

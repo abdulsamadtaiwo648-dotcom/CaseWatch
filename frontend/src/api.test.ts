@@ -26,7 +26,13 @@ describe("api", () => {
   it("encodes the rule id in the explain route", async () => {
     globalThis.fetch = mockFetch(200, {}) as unknown as typeof fetch;
     await api.getExplanation(3, "acja_s296_2_extension");
-    expect((globalThis.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0]).toBe("/cases/3/deadlines/acja_s296_2_extension/explain");
+    expect((globalThis.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0]).toBe("/cases/3/deadlines/acja_s296_2_extension/explain?lang=en");
+  });
+
+  it("asks for the explanation in the chosen site language", async () => {
+    globalThis.fetch = mockFetch(200, {}) as unknown as typeof fetch;
+    await api.getExplanation(3, "acja_s15_2_arrest_recorded", "ig");
+    expect((globalThis.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0]).toBe("/cases/3/deadlines/acja_s15_2_arrest_recorded/explain?lang=ig");
   });
 
   it("sends no rule id to draft for the first passed step", async () => {
