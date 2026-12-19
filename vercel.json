@@ -39,6 +39,30 @@
       }
     },
     {
+      "source": "/contacts",
+      "destination": {
+        "service": "app"
+      }
+    },
+    {
+      "source": "/contacts/(.*)",
+      "destination": {
+        "service": "app"
+      }
+    },
+    {
+      "source": "/complaints",
+      "destination": {
+        "service": "app"
+      }
+    },
+    {
+      "source": "/complaints/(.*)",
+      "destination": {
+        "service": "app"
+      }
+    },
+    {
       "source": "/(.*)",
       "destination": {
         "service": "frontend"
