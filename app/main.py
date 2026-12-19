@@ -10,7 +10,7 @@ from pathlib import Path
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from app import access, ai, complaints, drafting, explain, models, privacy, rules, seed, voice
+from app import access, ai, complaints, coming_up, drafting, explain, models, privacy, rules, seed, voice
 
 app = FastAPI(title="CaseWatch")
 
@@ -213,6 +213,34 @@ def case_clock(case_id: int, today: Optional[date] = None, device: str = Depends
         ],
         "notice": "This is guidance, not legal advice.",
     }
+
+
+@app.get("/cases/{case_id}/coming-up")
+def coming_up_alarm(case_id: int, today: Optional[date] = None, lang: str = "en",
+                    device: str = Depends(require_device)) -> dict:
+    """The one deadline that ends within 48 hours (today or tomorrow), with what it is and the one action
+    to take. `coming_up` is null when no deadline ends in that time. Words come from Gemini, from the law text only."""
+    if lang not in explain.SITE_LANGUAGE_NAMES:
+        raise HTTPException(status_code=422, detail=f"lang must be one of {', '.join(explain.SITE_LANGUAGE_NAMES)}")
+    conn = _open_db()
+    try:
+        case = _accessible_case(conn, case_id, device)
+    finally:
+        conn.close()
+    check_day = today or rules.lagos_today()
+    try:
+        results = rules.evaluate(case.facts(), check_day)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    result = rules.next_within_48_hours(results)
+    if result is None:
+        return {"case_id": case.id, "today": check_day.isoformat(), "coming_up": None}
+    rule = next(r for r in rules.load_rules() if r["id"] == result.rule_id)
+    try:
+        body = coming_up.alarm(rule, result, check_day, lang)
+    except ai.AIConfigError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return {"case_id": case.id, "today": check_day.isoformat(), "coming_up": body}
 
 
 @app.get("/cases/{case_id}/deadlines/{rule_id}/explain")

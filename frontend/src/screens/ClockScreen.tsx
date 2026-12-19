@@ -1,11 +1,13 @@
 // Screen 3: the detention clock. Days in custody and the six steps come from GET /cases/{id}/clock,
 // through the rule mapping in src/lib/milestones.ts.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Icon from "../components/Icon";
 import Chip from "../components/Chip";
 import ClockArt from "../components/ClockArt";
 import { DOT_CLASS, type DesignStatus } from "../lib/status";
 import { useT } from "../i18n";
+import { getComingUp, type ComingUp } from "../api";
+import { formatDate } from "../lib/milestones";
 import { buildMilestones, summarise } from "../lib/milestones";
 import type { Clock, SavedCase } from "../types";
 
@@ -31,7 +33,17 @@ function daysPhrase(n: number, t: (key: string, values?: Record<string, string |
 
 export default function ClockScreen({ kase, clock, error, onRead, onAction, onNew }: Props) {
   const [expanded, setExpanded] = useState<number | null>(0);
-  const { t } = useT();
+  const { t, language } = useT();
+  const [coming, setComing] = useState<ComingUp | null>(null);
+
+  useEffect(() => {
+    if (!kase) return;
+    let cancelled = false;
+    getComingUp(kase.id, language)
+      .then((data) => { if (!cancelled) setComing(data.coming_up); })
+      .catch(() => { if (!cancelled) setComing(null); }); // the alarm is extra: the clock still works without it
+    return () => { cancelled = true; };
+  }, [kase, clock, language]);
 
   if (!kase) {
     return (
@@ -49,6 +61,21 @@ export default function ClockScreen({ kase, clock, error, onRead, onAction, onNe
 
   return (
     <>
+      {coming && (
+        <section role="alert" aria-labelledby="coming-title" className="mb-4 rounded-2xl border border-[#e7b64d] bg-[#fff6e2] p-4 text-[#5c3b00] sm:p-5">
+          <p id="coming-title" className="text-sm font-bold tracking-[.095em] uppercase">{t("coming.title")}</p>
+          <p className="mt-1 text-lg font-bold">
+            {coming.what ?? t("coming.endsOn", { title: coming.title, date: formatDate(coming.deadline_date) })}
+          </p>
+          <p className="mt-1 text-base">
+            {coming.days_left === 0 ? t("coming.today") : t("coming.tomorrow")} · {formatDate(coming.deadline_date)}
+          </p>
+          <p className="mt-2 text-base">
+            <strong>{t("coming.action")}:</strong> {coming.action ?? t(coming.action_key ?? "coming.genericAction")}
+          </p>
+          {coming.label && <p className="mt-2 text-xs">{coming.label}</p>}
+        </section>
+      )}
       <section className="rounded-2xl bg-ink p-5 text-white sm:p-7">
         <div className="flex items-center justify-between gap-2">
           <span className="text-sm font-bold tracking-[.095em] text-[#b3e2d9] uppercase">{kase.case_code}</span>

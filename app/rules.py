@@ -280,3 +280,17 @@ def find_arrest_day(story: str, today: date) -> Optional[tuple[str, date]]:
                 return match.group(0), found
     return None
 
+
+# --- the deadline to act on now -----------------------------------------------------------
+# Deadlines are whole dates. A deadline today or tomorrow is within 48 hours of the start of today.
+# A deadline on the day after tomorrow can be up to 72 hours away, so it is not included.
+COMING_UP_DAYS = 1
+
+
+def next_within_48_hours(results: list[DeadlineResult]) -> Optional[DeadlineResult]:
+    """The deadline that ends soonest, if it ends today or tomorrow and is not met, passed or unknown."""
+    candidates = [
+        r for r in results
+        if r.status in (DUE_SOON, UPCOMING) and r.days_left is not None and 0 <= r.days_left <= COMING_UP_DAYS
+    ]
+    return min(candidates, key=lambda r: (r.days_left, r.deadline_date)) if candidates else None

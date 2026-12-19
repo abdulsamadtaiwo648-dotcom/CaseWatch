@@ -1515,6 +1515,36 @@ Listen fails on the live site: our /voice/tts returns 422 'request validation fa
 
 ---
 
+### Feature: "Coming up" alarm for the deadline due within 48 hours
+
+**Time:** Fri 09:00 UTC
+
+**Prompt I gave the agent:**
+
+```
+Find the next deadline due within 48 hours. Show a 'Coming up' alarm at the top of the clock: what ends, when, and the one action to take. Gemini writes it in the chosen language, using only the law text in /laws.
+```
+
+**What the agent produced:**
+- `app/rules.py`: `next_within_48_hours()` picks the earliest deadline that is due soon or upcoming and ends today or tomorrow. Deadlines are whole dates, so "within 48 hours" means today or tomorrow. A deadline on the day after tomorrow can be up to 72 hours away, so it is not included. Met, passed and unknown deadlines are never picked.
+- `app/coming_up.py`: Gemini writes two short sentences, "what" and "action", in the chosen language. It is given the deadline date and the rule's law quote from `/laws`. The date is taken from the rules, not from the AI. Any phrase the AI puts in double quotes must match the `/laws` text word for word. If the law text is not in `/laws`, or the reply cannot be checked, the alarm shows the date and the generic action ("Ask legal aid about this date today."), with no AI text. Without a key, the alarm is labelled as a sample.
+- `app/main.py`: `GET /cases/{id}/coming-up?lang=` (only for the owner's device; 404 otherwise). It returns `coming_up: null` when no deadline ends in that window.
+- `frontend/src/screens/ClockScreen.tsx`: the alarm sits at the top of the clock. It shows what ends, the date, whether it ends today or tomorrow, and the one action. It is translated into the four site languages (drafts for review).
+
+**Found while testing:** the remand rule's quote (`acja_s296_remand_14_days`) is not found word for word in `/laws`. This is one of the quotes already marked as not yet checked. So for that rule the alarm shows only the date and the generic action. The tests put the law text into the index for their own run only; the real `/laws` file is not changed.
+
+**How it was tested:**
+- `tests/test_coming_up.py` (11 tests, Gemini stubbed): the earliest of today or tomorrow is chosen; two or more days away, passed, met and unknown are not chosen; no alarm when nothing is due in the window; the alarm carries the rule's date and days left; a case with no verified law text shows only the date and the generic action; a verified law text without a key gives a labelled sample; Gemini's words come back in the chosen language and the law text is what the AI is given; invented words fall back to the generic action; a reply missing a part falls back; another device gets 404; an unknown language is refused.
+- `python -m pytest -q` (SQLite): **330 passed**. Local PostgreSQL 16: **329 passed, 2 skipped**.
+- `npx vitest run`: **45 passed**. `npx tsc --noEmit` and `npm run build`: pass. `pyflakes` is clean.
+- Not run against the live Gemini model, and not checked in a browser.
+
+**Result:** worked in tests. The live model still needs checking.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -1618,3 +1648,4 @@ One line per task, added as work happens.
 | Fri 04:00 UTC | Live test story: extraction now gives arrest time, the first court date, still on remand, and remand extended; the next court date is never used as the first; the real story is not in the repo, a made-up fixture is (300 SQLite, 298 Postgres with 2 skipped, 45 frontend passing) | worked in tests; live model not yet checked |
 | Fri 05:00 UTC | Listen: timeout gives a clear 504; failures log status and code, never the key; the page shows 'Voice isn't available right now' (314 SQLite, 312 Postgres with 2 skipped, 45 frontend passing; YarnGPT mocked) | worked in tests; live cause not yet seen |
 | Fri 07:00 UTC | Listen: always send a voice (default: marked default, else first); cache the voice list for an hour; cause found by calling YarnGPT directly from PowerShell (314 SQLite, 312 Postgres with 2 skipped, 45 frontend passing; YarnGPT mocked) | worked in tests; live test by the owner still to do |
+| Fri 09:00 UTC | 'Coming up' alarm: the one deadline ending today or tomorrow, with what it is and the one action; Gemini writes it in the chosen language from the law text only; generic action when the law text is not in /laws (330 SQLite, 329 Postgres with 2 skipped, 45 frontend passing) | worked in tests; live model not yet checked |
