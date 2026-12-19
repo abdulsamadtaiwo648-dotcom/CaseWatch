@@ -76,8 +76,9 @@ export default function LawScreen({ kase, clock, index, setIndex, voiceEnabled, 
     try {
       const body = await textToSpeech(explanation.explanation, language, voice);
       setAudioUrl(body.stream_url);
-    } catch (err) {
-      setError((err as Error).message);
+    } catch {
+      // The reason is in the server log. The family sees one clear message.
+      setError(t("law.voiceDown"));
     } finally {
       setListening(false);
     }
@@ -145,7 +146,10 @@ export default function LawScreen({ kase, clock, index, setIndex, voiceEnabled, 
           </button>
         )}
       </div>
-      {audioUrl && <audio controls autoPlay src={audioUrl} className="mt-3 w-full" />}
+      {audioUrl && (
+        <audio controls autoPlay src={audioUrl} className="mt-3 w-full"
+          onError={() => { setAudioUrl(""); setError(t("law.voiceDown")); }} />
+      )}
 
       <button type="button" className={`${primary} mt-5`} onClick={onAction}>{t("law.next")} <Icon name="arrow" size={19} /></button>
     </section>
