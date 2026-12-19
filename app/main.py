@@ -287,6 +287,9 @@ def voice_tts(body: ListenRequest) -> dict:
         raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
 
 
+VOICE_TRANSLATION_LANGUAGE = "en"  # the English version shown beside the transcript
+
+
 @app.post("/voice/transcribe")
 def voice_transcribe(file: UploadFile = File(...), names: list[str] = Form(default=[])) -> dict:
     """Record: transcribe the clip, then read the transcript into case fields (names removed first)."""
@@ -298,7 +301,8 @@ def voice_transcribe(file: UploadFile = File(...), names: list[str] = Form(defau
     if not audio:
         raise HTTPException(status_code=422, detail="the recording is empty")
     try:
-        result = voice.transcribe(audio, file.filename or "recording.webm", file.content_type or "audio/webm")
+        result = voice.transcribe(audio, file.filename or "recording.webm", file.content_type or "audio/webm",
+                                  target_language=VOICE_TRANSLATION_LANGUAGE)
     except voice.VoiceError as exc:
         raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
     transcript = result["transcript"]
@@ -308,7 +312,12 @@ def voice_transcribe(file: UploadFile = File(...), names: list[str] = Form(defau
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except ai.ExtractionError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
-    return {"transcript": transcript, "extraction": extraction, "credits_charged": result["credits_charged"]}
+    return {
+        "transcript": transcript,
+        "translation": result["translation"],  # English version for the family to check; None if unavailable
+        "extraction": extraction,
+        "credits_charged": result["credits_charged"],
+    }
 
 
 # The page itself. Mounted last so the API routes above take priority.

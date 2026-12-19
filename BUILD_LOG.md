@@ -834,6 +834,38 @@ firast let te user be able to select tere prefarrable language
 
 ---
 
+### Record in any language: an English version beside the transcript
+
+**Time:** Fri 00:05 UTC
+
+**Prompt I gave the agent:**
+
+```
+and wen tey press record as well so tey can pspeak any language tey understand
+```
+
+**What the agent produced:**
+- `app/voice.py`: each recording asks YarnGPT for an English translation (`target_language` = `en`). The poll waits for the translation to finish. If it fails, the original transcript is still returned, with the reason.
+- `app/main.py`: `POST /voice/transcribe` returns `translation` (the English text, its status, and any message) next to the transcript. Gemini still reads the original transcript, after names are removed, as before.
+- `frontend/src/screens/StartScreen.tsx`: under the story box, "English version, to check" appears when there is a translation.
+- `tests/test_voice.py`: the request asks for English; the poll waits for a pending translation; a failed translation keeps the original; no target means no translation; the route returns the English text.
+
+**What the docs say, and the limit:** YarnGPT cannot be told which language is spoken. Its speech-to-text has no language choice or hint. `target_language` only translates the transcript, and the docs say audio in an unlisted language is transcribed badly. So "any language" depends on YarnGPT's transcription of that language. The family can see and edit the transcript in its own language.
+
+**Privacy note:** the translation is another request to YarnGPT with the transcript text. The transcript was already sent to YarnGPT with the audio, so no new recipient is added. Names may be translated or spelled differently, so the names in the English text are not removed before it is shown.
+
+**How it was tested:**
+- `python -m pytest -q` (SQLite): **195 passed**.
+- Local PostgreSQL 16: **193 passed, 2 skipped**. The Postgres server had stopped and was restarted.
+- `npx vitest run` (**23 passed**), `npx tsc --noEmit`, `npm run build`: pass.
+- No real YarnGPT call was made, so no credits were spent.
+
+**Result:** worked in tests. Not tried with a real recording in Yoruba, Hausa or Igbo.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -908,3 +940,4 @@ One line per task, added as work happens.
 | Fri 14:49 UTC | Task 11: Explain the law, GET /cases/{id}/deadlines/{rule}/explain, quotes checked against /laws (134 tests passing; live Gemini not run) | worked |
 | Thu 23:45 UTC | Voice choice for Listen: the family picks a YarnGPT voice (190 SQLite, 188 Postgres with 2 skipped, 19 frontend tests passing; live YarnGPT not called) | worked in tests (live voice list not checked) |
 | Thu 23:55 UTC | Remember the family's Listen language in this browser (23 frontend tests passing) | worked in tests |
+| Fri 00:05 UTC | Record in any language: English version of each recording beside the transcript (195 SQLite, 193 Postgres with 2 skipped, 23 frontend tests passing; live YarnGPT not called) | worked in tests (real recording not tried) |

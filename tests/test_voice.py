@@ -320,3 +320,50 @@ def test_listen_refuses_a_voice_id_that_is_not_a_plain_id(fake):
     response = client.post("/voice/tts", json={"text": "Hello.", "target_language": "pcm", "voice": "../../x"})
     assert response.status_code == 422
     assert fake.requests == []
+
+
+# --- Record in any language: an English translation alongside the transcript ---
+
+def test_recording_asks_yarngpt_for_an_english_translation(fake):
+    client.post("/voice/transcribe", files=_upload())
+    upload = next(r for r in fake.requests if r.url.path == "/api/v1/asr")
+    assert b'name="target_language"' in upload.content
+    assert b"\r\nen\r\n" in upload.content
+
+
+def test_the_poll_waits_for_a_pending_translation_then_returns_it(fake):
+    fake.poll_replies = [
+        {"status": "completed", "transcript": "Wón mú ọkọ mi lọ", "translation_status": "pending"},
+        {"status": "completed", "transcript": "Wón mú ọkọ mi lọ", "translation_status": "completed",
+         "translated_transcript": "They took my husband away", "credits_charged": 1},
+    ]
+    result = voice.transcribe(b"audio", "clip.webm", "audio/webm", target_language="en")
+    assert result["transcript"] == "Wón mú ọkọ mi lọ"
+    assert result["translation"] == {"status": "completed", "text": "They took my husband away", "message": None}
+    assert fake.sleeps  # it waited between polls
+
+
+def test_a_failed_translation_still_returns_the_original_transcript(fake):
+    fake.poll_replies = [
+        {"status": "completed", "transcript": PIDGIN_STORY, "translation_status": "failed",
+         "translation_user_message": "Translation is not available for this clip.", "credits_charged": 1},
+    ]
+    result = voice.transcribe(b"audio", "clip.webm", "audio/webm", target_language="en")
+    assert result["transcript"] == PIDGIN_STORY
+    assert result["translation"] == {"status": "failed", "text": None,
+                                     "message": "Translation is not available for this clip."}
+
+
+def test_without_a_target_no_translation_is_reported(fake):
+    result = voice.transcribe(b"audio", "clip.webm", "audio/webm")
+    assert result["translation"] is None
+
+
+def test_record_route_returns_the_english_version_next_to_the_transcript(fake):
+    fake.poll_replies = [
+        {"status": "completed", "transcript": PIDGIN_STORY, "translation_status": "completed",
+         "translated_transcript": "My brother, Kunle Ayodele, was arrested.", "credits_charged": 1},
+    ]
+    body = client.post("/voice/transcribe", files=_upload(), data={"names": ["Kunle Ayodele"]}).json()
+    assert body["transcript"] == PIDGIN_STORY
+    assert body["translation"]["text"] == "My brother, Kunle Ayodele, was arrested."

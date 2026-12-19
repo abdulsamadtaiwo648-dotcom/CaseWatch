@@ -60,6 +60,8 @@ export interface Extraction {
 
 export interface Transcription {
   transcript: string;
+  // English version of the transcript, for the family to check. Null when not available.
+  translation: { status: string | null; text: string | null; message: string | null } | null;
   extraction: Extraction | null;
 }
 
