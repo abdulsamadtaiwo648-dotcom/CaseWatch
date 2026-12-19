@@ -9,6 +9,7 @@ Every YarnGPT call spends real credits. Tests use a fake transport and never rea
 from __future__ import annotations
 
 import os
+import re
 import time
 import uuid
 from typing import Optional
@@ -72,18 +73,56 @@ def _error_from(response: httpx.Response) -> VoiceError:
     return VoiceError(text, status=status)
 
 
-def prepare_tts(text: str, target_language: str, client: Optional[httpx.Client] = None) -> dict:
-    """Mint a streaming ticket for Listen. The page plays `stream_url` in an audio element."""
+VOICE_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+
+def list_voices(client: Optional[httpx.Client] = None) -> list[dict]:
+    """The voices YarnGPT offers, as {id, name, default}. The key is used here and never returned.
+
+    YarnGPT's list is not in its public docs, so this accepts a list or an object with a
+    `voices` list, and an item with `id` or `name`. Items without either are left out."""
+    key = _require_key()
+    owns = client is None
+    client = client or _client()
+    try:
+        response = client.get("/api/v1/voices", headers={"Authorization": f"Bearer {key}"})
+        if response.status_code != 200:
+            raise _error_from(response)
+        body = response.json()
+    finally:
+        if owns:
+            client.close()
+    items = body.get("voices", []) if isinstance(body, dict) else body
+    voices = []
+    for item in items if isinstance(items, list) else []:
+        if not isinstance(item, dict):
+            continue
+        voice_id = item.get("id") or item.get("name")
+        if not isinstance(voice_id, str) or not VOICE_ID_PATTERN.match(voice_id):
+            continue
+        voices.append({"id": voice_id, "name": item.get("name") or voice_id, "default": bool(item.get("default"))})
+    return voices
+
+
+def prepare_tts(text: str, target_language: str, voice_id: Optional[str] = None,
+                client: Optional[httpx.Client] = None) -> dict:
+    """Mint a streaming ticket for Listen. The page plays `stream_url` in an audio element.
+    With no `voice_id`, YarnGPT's default voice is used."""
     key = _require_key()
     if target_language not in TTS_LANGUAGES:
         raise VoiceError(f"target_language must be one of {', '.join(TTS_LANGUAGES)}", status=422)
+    if voice_id is not None and not VOICE_ID_PATTERN.match(voice_id):
+        raise VoiceError("voice must be a voice id from the list of voices", status=422)
+    payload = {"text": text, "target_language": target_language, "output_format": "mp3"}
+    if voice_id:
+        payload["voice"] = voice_id
     owns = client is None
     client = client or _client()
     try:
         response = client.post(
             "/api/v1/tts/prepare",
             headers={"Authorization": f"Bearer {key}"},
-            json={"text": text, "target_language": target_language, "output_format": "mp3"},
+            json=payload,
         )
         if response.status_code not in (200, 201, 202):
             raise _error_from(response)
@@ -110,6 +149,10 @@ def transcribe(
 ) -> dict:
     """Upload a recording, poll until the transcript is ready, and return it.
 
+    YarnGPT cannot be told which language is spoken. `target_language` only asks for a
+    translation of the transcript, so a family can speak any language and still get an
+    English version to check. If the translation fails, the original transcript is still returned.
+
     Each upload gets a fresh Idempotency-Key, so a second recording is never
     mistaken for a replay of the first.
     """
@@ -135,10 +178,18 @@ def transcribe(
             if response.status_code != 200:
                 raise _error_from(response)
             body = response.json()
-            if body.get("status") == "completed":
+            # A translation runs after transcription; wait for it when one was asked for.
+            translation_pending = bool(target_language) and body.get("translation_status") == "pending"
+            if body.get("status") == "completed" and not (translation_pending and waited < max_wait_seconds):
+                translation_status = body.get("translation_status") if target_language else None
                 return {
                     "job_id": job_id,
                     "transcript": body.get("transcript") or "",
+                    "translation": {
+                        "status": translation_status,
+                        "text": body.get("translated_transcript") if translation_status == "completed" else None,
+                        "message": body.get("translation_user_message"),
+                    } if target_language else None,
                     "credits_charged": body.get("credits_charged"),
                 }
             if body.get("status") == "failed":

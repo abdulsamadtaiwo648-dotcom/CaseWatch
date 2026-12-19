@@ -17,7 +17,7 @@ function backendRoutes(): string[] {
 // Paths the frontend calls, from src/api.ts, with ${...} turned into the same placeholder.
 function frontendPaths(): string[] {
   const text = read(join(__dirname, "api.ts"));
-  const paths = [...text.matchAll(/["`](\/(?:cases|voice)[^"`]*)["`]/g)].map((m) => m[1]);
+  const paths = [...text.matchAll(/["`](\/(?:cases|voice|contacts|complaints)[^"`]*)["`]/g)].map((m) => m[1]);
   return [...new Set(paths.map((p) => p.replace(/\$\{[^}]+\}/g, "{}").replace(/\?.*$/, "")))].sort();
 }
 

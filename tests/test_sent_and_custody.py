@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from app import models, rules
 from app.main import app
 
-client = TestClient(app)
+client = TestClient(app, headers={"X-Device-Key": "test-device-key-0001"})
 
 
 @pytest.fixture(autouse=True)
@@ -18,7 +18,7 @@ def temp_db(tmp_path, monkeypatch):
 
 
 def _case_id(code="SAMPLE-SENT-1", **overrides):
-    body = {"case_code": code, "custody_status": "custody", "arrest_date": "2026-03-03"}
+    body = {"case_code": code, "custody_status": "custody", "pin": "1234", "arrest_date": "2026-03-03"}
     body.update(overrides)
     return client.post("/cases", json=body).json()["id"]
 

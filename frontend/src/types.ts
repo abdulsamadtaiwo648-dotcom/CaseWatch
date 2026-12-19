@@ -12,6 +12,7 @@ export interface ClockDeadline {
   completed_on: string | null;
   days_left: number | null;
   days_overdue: number;
+  message?: string | null; // what to do when the status is unknown, e.g. "Ask the police station"
 }
 
 export interface Clock {
@@ -28,6 +29,8 @@ export interface SavedCase {
   custody_status: "custody" | "bail";
   arrest_date: string | null;
   arrest_time: string | null;
+  place_of_arrest?: string | null;
+  place_held?: string | null;
   court_appearance_date: string | null;
   remand_order_date: string | null;
   remand_review_date: string | null;
@@ -49,6 +52,7 @@ export interface Extraction {
   label: string | null;
   fields: {
     arrest_date: string | null;
+    place_of_arrest: string | null;
     place_held: string | null;
     charge: string | null;
     remand_order_date: string | null;
@@ -60,10 +64,13 @@ export interface Extraction {
 
 export interface Transcription {
   transcript: string;
+  // English version of the transcript, for the family to check. Null when not available.
+  translation: { status: string | null; text: string | null; message: string | null } | null;
   extraction: Extraction | null;
 }
 
 export interface Explanation {
+  language?: string; // the language of the explanation text; "en" when the translation was not used
   case_id: number;
   today: string;
   rule_id: string;

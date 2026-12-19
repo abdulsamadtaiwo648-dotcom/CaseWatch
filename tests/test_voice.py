@@ -25,8 +25,12 @@ PIDGIN_STORY = (
 class FakeYarn:
     """Records requests and answers like the YarnGPT routes the app uses."""
 
-    def __init__(self, poll_replies=None, upload_status=202, prepare_status=200):
+    def __init__(self, poll_replies=None, upload_status=202, prepare_status=200, voices=None):
         self.requests = []
+        self.voices = voices if voices is not None else [
+            {"id": "umar", "name": "Umar", "default": True},
+            {"id": "idera", "name": "Idera", "default": False},
+        ]
         self.poll_replies = list(poll_replies or [{"status": "completed", "transcript": PIDGIN_STORY}])
         self.upload_status = upload_status
         self.prepare_status = prepare_status
@@ -41,6 +45,8 @@ class FakeYarn:
                 "ticket": "ticket-abc", "stream_url": "/api/v1/tts/stream/ticket-abc",
                 "expires_in": 300, "target_language": "yo", "warnings": [],
             })
+        if request.method == "GET" and path == "/api/v1/voices":
+            return httpx.Response(200, json={"voices": self.voices})
         if request.method == "POST" and path == "/api/v1/asr":
             if self.upload_status != 202:
                 return httpx.Response(self.upload_status, json={"error": {"code": "QUOTA_EXCEEDED", "message": "Not enough credits"}})
@@ -261,3 +267,103 @@ def test_page_has_voice_buttons_hidden_until_status_says_enabled(no_key):
     assert 'class="voice"' in html and "hidden" in html
     assert "/voice/status" in html
     assert KEY not in html
+
+
+# --- choosing a voice for Listen ---------------------------------------------
+
+def test_voices_are_listed_with_the_key_kept_on_the_server(fake):
+    response = client.get("/voice/voices")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["voices"] == [
+        {"id": "umar", "name": "Umar", "default": True},
+        {"id": "idera", "name": "Idera", "default": False},
+    ]
+    assert KEY not in response.text
+    [req] = fake.requests
+    assert req.headers["authorization"] == f"Bearer {KEY}"
+
+
+def test_voices_route_accepts_a_bare_list_too(monkeypatch, key_set):
+    fake = FakeYarn()
+    fake.voices = [{"name": "Zainab", "default": True}]  # no id: the name is the id
+    monkeypatch.setattr(voice, "_client", fake.transport_client)
+    body = client.get("/voice/voices").json()
+    assert body["voices"] == [{"id": "Zainab", "name": "Zainab", "default": True}]
+
+
+def test_voice_items_with_unsafe_ids_are_left_out(monkeypatch, key_set):
+    fake = FakeYarn()
+    fake.voices = [{"id": "umar"}, {"id": "../etc"}, {"id": "a" * 65}, {"label": "no id"}, "junk"]
+    monkeypatch.setattr(voice, "_client", fake.transport_client)
+    assert [v["id"] for v in client.get("/voice/voices").json()["voices"]] == ["umar"]
+
+
+def test_voices_are_refused_without_a_key(no_key):
+    assert client.get("/voice/voices").status_code == 503
+
+
+def test_listen_sends_the_chosen_voice(fake):
+    response = client.post("/voice/tts", json={"text": "Your case has a court date.", "target_language": "pcm", "voice": "idera"})
+    assert response.status_code == 200
+    [req] = fake.requests
+    assert json.loads(req.content)["voice"] == "idera"
+
+
+def test_listen_without_a_voice_leaves_the_default_to_yarngpt(fake):
+    client.post("/voice/tts", json={"text": "Your case has a court date.", "target_language": "pcm"})
+    [req] = fake.requests
+    assert "voice" not in json.loads(req.content)
+
+
+def test_listen_refuses_a_voice_id_that_is_not_a_plain_id(fake):
+    response = client.post("/voice/tts", json={"text": "Hello.", "target_language": "pcm", "voice": "../../x"})
+    assert response.status_code == 422
+    assert fake.requests == []
+
+
+# --- Record in any language: an English translation alongside the transcript ---
+
+def test_recording_asks_yarngpt_for_an_english_translation(fake):
+    client.post("/voice/transcribe", files=_upload())
+    upload = next(r for r in fake.requests if r.url.path == "/api/v1/asr")
+    assert b'name="target_language"' in upload.content
+    assert b"\r\nen\r\n" in upload.content
+
+
+def test_the_poll_waits_for_a_pending_translation_then_returns_it(fake):
+    fake.poll_replies = [
+        {"status": "completed", "transcript": "Wón mú ọkọ mi lọ", "translation_status": "pending"},
+        {"status": "completed", "transcript": "Wón mú ọkọ mi lọ", "translation_status": "completed",
+         "translated_transcript": "They took my husband away", "credits_charged": 1},
+    ]
+    result = voice.transcribe(b"audio", "clip.webm", "audio/webm", target_language="en")
+    assert result["transcript"] == "Wón mú ọkọ mi lọ"
+    assert result["translation"] == {"status": "completed", "text": "They took my husband away", "message": None}
+    assert fake.sleeps  # it waited between polls
+
+
+def test_a_failed_translation_still_returns_the_original_transcript(fake):
+    fake.poll_replies = [
+        {"status": "completed", "transcript": PIDGIN_STORY, "translation_status": "failed",
+         "translation_user_message": "Translation is not available for this clip.", "credits_charged": 1},
+    ]
+    result = voice.transcribe(b"audio", "clip.webm", "audio/webm", target_language="en")
+    assert result["transcript"] == PIDGIN_STORY
+    assert result["translation"] == {"status": "failed", "text": None,
+                                     "message": "Translation is not available for this clip."}
+
+
+def test_without_a_target_no_translation_is_reported(fake):
+    result = voice.transcribe(b"audio", "clip.webm", "audio/webm")
+    assert result["translation"] is None
+
+
+def test_record_route_returns_the_english_version_next_to_the_transcript(fake):
+    fake.poll_replies = [
+        {"status": "completed", "transcript": PIDGIN_STORY, "translation_status": "completed",
+         "translated_transcript": "My brother, Kunle Ayodele, was arrested.", "credits_charged": 1},
+    ]
+    body = client.post("/voice/transcribe", files=_upload(), data={"names": ["Kunle Ayodele"]}).json()
+    assert body["transcript"] == PIDGIN_STORY
+    assert body["translation"]["text"] == "My brother, Kunle Ayodele, was arrested."

@@ -25,9 +25,9 @@ function clock(deadlines: ClockDeadline[]): Clock {
 }
 
 describe("step 6: arrest recorded", () => {
-  it("shows Unknown: ask the police station when the engine says passed and no record date is given", () => {
+  it("shows Unknown: ask the police station when the engine says unknown with that message", () => {
     const views = buildMilestones(kase(), clock([
-      deadline("acja_s15_2_arrest_recorded", { status: "passed", deadline_date: "2026-03-05", days_overdue: 5 }),
+      deadline("acja_s15_2_arrest_recorded", { status: "unknown", deadline_date: "2026-03-05", message: "Ask the police station" }),
     ]));
     expect(views[0].status).toBe("Unknown");
     expect(views[0].detail).toBe("Unknown: ask the police station");

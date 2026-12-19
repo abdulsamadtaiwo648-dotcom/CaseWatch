@@ -1,5 +1,6 @@
 """Tests for the extra facts a case can hold, and the list of saved cases. Every name and date is made up."""
 
+import os
 import sqlite3
 
 import pytest
@@ -8,7 +9,7 @@ from fastapi.testclient import TestClient
 from app import models
 from app.main import app
 
-client = TestClient(app)
+client = TestClient(app, headers={"X-Device-Key": "test-device-key-0001"})
 
 
 @pytest.fixture(autouse=True)
@@ -18,7 +19,7 @@ def temp_db(tmp_path, monkeypatch):
 
 
 def _case(code, **overrides):
-    body = {"case_code": code, "custody_status": "custody", "arrest_date": "2026-03-03"}
+    body = {"case_code": code, "custody_status": "custody", "pin": "1234", "arrest_date": "2026-03-03"}
     body.update(overrides)
     return client.post("/cases", json=body)
 
@@ -62,21 +63,12 @@ def test_list_returns_saved_cases_and_the_samples():
     _case("SAMPLE-LIST-A")
     _case("SAMPLE-LIST-B")
     codes = [c["case_code"] for c in client.get("/cases").json()["cases"]]
-    assert "SAMPLE-LIST-A" in codes and "SAMPLE-LIST-B" in codes
-    assert {"SAMPLE-001", "SAMPLE-002", "SAMPLE-003"} <= set(codes)
+    # Sample cases are shared with every device, so only this test's own cases are compared.
+    assert [c for c in codes if c.startswith("SAMPLE-LIST")] == ["SAMPLE-LIST-A", "SAMPLE-LIST-B"]
 
 
-def test_list_is_never_empty_on_a_fresh_database():
-    codes = [c["case_code"] for c in client.get("/cases").json()["cases"]]
-    assert {"SAMPLE-001", "SAMPLE-002", "SAMPLE-003"} <= set(codes)
-
-
-def test_a_saved_case_is_listed_after_the_samples_are_added():
-    saved = _case("SAMPLE-LIST-C").json()
-    cases = client.get("/cases").json()["cases"]
-    assert any(c["id"] == saved["id"] for c in cases)
-
-
+@pytest.mark.skipif(bool(os.getenv("POSTGRES_URL") or os.getenv("DATABASE_URL")),
+                    reason="builds an old SQLite file; the SQLite path is tested without POSTGRES_URL")
 def test_a_database_from_before_the_new_columns_is_migrated(temp_db):
     old = sqlite3.connect(temp_db)
     old.executescript(
@@ -106,3 +98,14 @@ def test_arrest_time_is_stored_and_does_not_change_the_deadlines():
 
 def test_a_bad_arrest_time_is_refused():
     assert _case("SAMPLE-TIME-3", arrest_time="25:99").status_code == 422
+
+
+def test_list_is_never_empty_on_a_fresh_database():
+    codes = [c["case_code"] for c in client.get("/cases").json()["cases"]]
+    assert {"SAMPLE-001", "SAMPLE-002", "SAMPLE-003"} <= set(codes)
+
+
+def test_a_saved_case_is_listed_after_the_samples_are_added():
+    saved = _case("SAMPLE-LIST-C").json()
+    cases = client.get("/cases").json()["cases"]
+    assert any(c["id"] == saved["id"] for c in cases)

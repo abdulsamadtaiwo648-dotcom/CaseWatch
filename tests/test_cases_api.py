@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from app import models, rules
 from app.main import app
 
-client = TestClient(app)
+client = TestClient(app, headers={"X-Device-Key": "test-device-key-0001"})
 
 
 @pytest.fixture(autouse=True)
@@ -22,7 +22,7 @@ def temp_db(tmp_path, monkeypatch):
 def _body(**overrides):
     body = {
         "case_code": "SAMPLE-API-1",
-        "custody_status": "custody",
+        "custody_status": "custody", "pin": "1234",
         "arrest_date": "2026-03-03",
     }
     body.update(overrides)
@@ -87,12 +87,13 @@ def test_clock_lists_deadlines_with_status_and_days_overdue():
     assert data["today"] == "2026-03-10"
     assert data["notice"] == "This is guidance, not legal advice."
 
-    # Arrest recorded within 48 hours: arrest 3 March, deadline 5 March, not met, so it passed 5 days ago.
+    # Arrest recorded within 48 hours: with no record date the family may not know it, so it is unknown.
     recorded = _deadline(data, "acja_s15_2_arrest_recorded")
-    assert recorded["status"] == "passed"
+    assert recorded["status"] == "unknown"
+    assert recorded["message"] == "Ask the police station"
     assert recorded["deadline_date"] == "2026-03-05"
     assert recorded["days_left"] == -5
-    assert recorded["days_overdue"] == 5
+    assert recorded["days_overdue"] == 0  # unknown is not counted as overdue
 
     # Court within 2 months of arrest (custody): due 3 May, still ahead on 10 March.
     court = _deadline(data, "const_s35_custody_court")
@@ -109,10 +110,11 @@ def test_clock_omits_rules_that_do_not_apply():
     assert "acja_s296_remand_14_days" not in rule_ids      # no remand order yet
 
 
-def test_clock_defaults_today_to_the_server_date():
+def test_clock_defaults_today_to_the_lagos_date(monkeypatch):
+    monkeypatch.setattr(rules, "lagos_today", lambda now=None: date(2026, 12, 18))
     case_id = client.post("/cases", json=_body()).json()["id"]
     data = client.get(f"/cases/{case_id}/clock").json()
-    assert data["today"] == date.today().isoformat()
+    assert data["today"] == "2026-12-18"
 
 
 def test_clock_with_no_arrest_date_reports_unknown():

@@ -16,20 +16,22 @@ from typing import Any, Optional
 
 from dotenv import load_dotenv
 
+from app import rules
 from app.privacy import make_codes, prepare_request, restore
 
 load_dotenv()
 
 NOTICE = "This is guidance, not legal advice."
 AI_BUSY = "The AI service did not answer. It may be busy. Wait a minute and try again."
-FIELDS = ("arrest_date", "place_held", "charge", "remand_order_date", "court_appearance_date")
+FIELDS = ("arrest_date", "place_of_arrest", "place_held", "charge", "remand_order_date", "court_appearance_date")
 DATE_FIELDS = ("arrest_date", "remand_order_date", "court_appearance_date")
 SAMPLE_STORIES_PATH = os.path.join(os.path.dirname(__file__), "..", "data", "sample_stories.json")
 
 INSTRUCTIONS = """You read a family's account of an arrest in Nigeria. The account may be in English or Pidgin.
 Return only a JSON object with exactly these keys:
 - "arrest_date": the date of arrest, as YYYY-MM-DD, or null
-- "place_held": the police station or place where the person is held, or null
+- "place_of_arrest": the place where the person was arrested (a street, area or town), or null
+- "place_held": only the police station or custodial centre where the person is held now, or null. Not the place of arrest.
 - "charge": the offence the person is charged with, in the words of the account, or null
 - "remand_order_date": the date the magistrate or court remanded the person in custody, as YYYY-MM-DD, or null
 - "court_appearance_date": the next court date, as YYYY-MM-DD, or null
@@ -37,7 +39,9 @@ Return only a JSON object with exactly these keys:
 Rules:
 - Use only what the account says. If it does not say, use null. Do not guess.
 - Use [PERSON-n] codes exactly as they appear. Never write a person's name.
-- Do not work out dates from other dates. Copy only dates that are stated.
+- A date the account states: copy it as YYYY-MM-DD.
+- A day phrase with no calendar date (for example "yesterday", "last week Monday" or "Monday night"): use null. Do not work out the date; the app does that from the phrase.
+- Otherwise use null.
 - Output JSON only, with no other text.
 
 The account:
@@ -125,15 +129,29 @@ def _sample_response(story: str) -> dict:
     return {"source": "sample", "label": label, "fields": fields, "warnings": [], "notice": NOTICE}
 
 
-def extract_case_fields(story: str, names: list[str] | None = None) -> dict:
+def _fill_arrest_date(story: str, result: dict, today: date) -> dict:
+    """If the model gave no arrest date, work it out from a day phrase in the story (in code)."""
+    fields, warnings = result["fields"], result["warnings"]
+    if fields.get("arrest_date") is None:
+        found = rules.find_arrest_day(story, today)
+        if found is not None:
+            phrase, day = found
+            fields["arrest_date"] = day.isoformat()
+            warnings.append(f"The arrest date was worked out from \"{phrase}\" as {day.isoformat()}. Check it.")
+    return result
+
+
+def extract_case_fields(story: str, names: list[str] | None = None, today: date | None = None) -> dict:
     """Read a family's story into case fields.
 
     `names` are the people named in the story. They are replaced with codes before
     anything is sent, and the codes are restored in the returned fields.
+    `today` (Africa/Lagos by default) is used only to turn day phrases into dates, in code.
     """
+    today = today or rules.lagos_today()
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
-        return _sample_response(story)
+        return _fill_arrest_date(story, _sample_response(story), today)
 
     model = gemini_model()
 
@@ -158,4 +176,5 @@ def extract_case_fields(story: str, names: list[str] | None = None) -> dict:
 
     fields, warnings = _check_fields(raw)
     fields = {k: (restore(v, codes) if isinstance(v, str) else v) for k, v in fields.items()}
-    return {"source": "gemini", "label": None, "fields": fields, "warnings": warnings, "notice": NOTICE}
+    result = {"source": "gemini", "label": None, "fields": fields, "warnings": warnings, "notice": NOTICE}
+    return _fill_arrest_date(story, result, today)

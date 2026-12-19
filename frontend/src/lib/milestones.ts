@@ -1,159 +1,112 @@
 // The six steps on the clock, in the design's order. Each step is tied to rules.json rules.
 // The screen never works out a date: it reads the deadline and status the server returns.
+// Texts are message keys; buildMilestones takes the translator, and English is used when none is given.
 import type { Clock, ClockDeadline, SavedCase } from "../types";
 import { statusFromEngine, type DesignStatus } from "./status";
+import { translate, type SiteLanguage } from "../i18n/core";
+import { MESSAGES } from "../i18n/messages";
+
+export type Translator = (key: string, values?: Record<string, string | number>) => string;
+
+// English, used when a caller does not pass its translator (tests and the first render).
+export const englishT: Translator = (key, values) => translate(MESSAGES, "en" as SiteLanguage, key, values);
 
 export interface Milestone {
-  title: string;
-  period: string;
-  summary: string;
+  title: string; // message key
+  period: string; // message key, or "" for none
+  summary: string; // message key
   ruleIds: string[]; // rules.json ids that can fill this step; the first one present is used
 }
 
 export const MILESTONES: Milestone[] = [
-  {
-    title: "Arrest recorded",
-    period: "48 hours",
-    summary: "The clock counts from the date and time the person was arrested. Check it with someone who was there or look for it on the arrest paperwork.",
-    ruleIds: ["acja_s15_2_arrest_recorded"],
-  },
-  {
-    title: "Police bail considered",
-    period: "24 hours",
-    summary: "If police cannot take someone arrested without a warrant to court within 24 hours, they may have to release the person on bail. There are exceptions. Legal aid can help check what applies.",
-    ruleIds: ["acja_s30_1_police_bail"],
-  },
-  {
-    title: "First remand order",
-    period: "14 days",
-    summary: "A remand order allows a person to be held while the case is reviewed. Ask for a copy of the order and confirm the next court date with a lawyer.",
-    ruleIds: ["acja_s296_remand_14_days"],
-  },
-  {
-    title: "Extension",
-    period: "",
-    summary: "An extension is not automatic. Ask a lawyer to check whether the court has made a new order.",
-    ruleIds: ["acja_s296_2_extension"],
-  },
-  {
-    title: "Show-cause hearing",
-    period: "",
-    summary: "At a show-cause hearing, the court can ask why the person should still be held.",
-    ruleIds: ["acja_s296_4_show_cause_after_first_order", "acja_s296_4_show_cause_after_extension"],
-  },
-  {
-    title: "Final extension",
-    period: "",
-    summary: "Ask legal aid to check any final extension against the exact dates in the court order.",
-    ruleIds: ["acja_s296_5_final_extension"],
-  },
-  {
-    title: "Release",
-    period: "",
-    summary: "If no good cause is shown, or the person is still on remand after the final extension, the person may have to be released. Ask legal aid to check the dates in the court orders.",
-    ruleIds: ["acja_s296_6_release"],
-  },
+  { title: "ms.0.title", period: "ms.0.period", summary: "ms.0.summary", ruleIds: ["acja_s15_2_arrest_recorded"] },
+  { title: "ms.1.title", period: "ms.1.period", summary: "ms.1.summary", ruleIds: ["acja_s30_1_police_bail"] },
+  { title: "ms.2.title", period: "ms.2.period", summary: "ms.2.summary", ruleIds: ["acja_s296_remand_14_days"] },
+  { title: "ms.3.title", period: "", summary: "ms.3.summary", ruleIds: ["acja_s296_2_extension"] },
+  { title: "ms.4.title", period: "", summary: "ms.4.summary", ruleIds: ["acja_s296_4_show_cause_after_first_order", "acja_s296_4_show_cause_after_extension"] },
+  { title: "ms.5.title", period: "", summary: "ms.5.summary", ruleIds: ["acja_s296_5_final_extension"] },
+  { title: "ms.6.title", period: "", summary: "ms.6.summary", ruleIds: ["acja_s296_6_release"] },
 ];
 
 export interface MilestoneView {
   index: number;
-  title: string;
-  period: string;
-  summary: string;
+  title: string; // translated
+  period: string; // translated
+  summary: string; // translated
   status: DesignStatus;
   ruleId: string | null; // the rule behind this step, if the clock has one
-  dateLine: string;
-  detail: string;
+  dateLine: string; // translated
+  detail: string; // translated
 }
 
-const ENGLISH_DATE = new Intl.DateTimeFormat("en-NG", { day: "numeric", month: "short", year: "numeric" });
+// Month abbreviations stay in English in every language, as commonly written on Nigerian papers.
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-export function formatDate(iso: string | null | undefined): string {
-  if (!iso) return "Date not confirmed";
+export function formatDate(iso: string | null | undefined, t: Translator = englishT): string {
+  if (!iso) return t("date.notConfirmed");
   const [y, m, d] = iso.split("-").map(Number);
-  return ENGLISH_DATE.format(new Date(y, m - 1, d));
+  return `${d} ${MONTHS[m - 1]} ${y}`;
 }
 
-function daysPhrase(n: number): string {
-  return `${n} ${n === 1 ? "day" : "days"}`;
+function daysPhrase(n: number, t: Translator): string {
+  return t(n === 1 ? "unit.day" : "unit.days", { n });
 }
 
 // What to say when the clock has no rule for a step: each reason is the one the family can act on.
-function missingReason(index: number, kase: SavedCase): string {
+function missingReason(index: number, kase: SavedCase, t: Translator): string {
   switch (index) {
     case 0:
-      return "Arrest date not confirmed";
+      return t("detail.noArrest");
     case 1:
-      return kase.capital_offence === true
-        ? "Does not apply: the charge is punishable by death."
-        : "Not started: we need to know if the charge is punishable by death.";
+      return kase.capital_offence === true ? t("detail.doesNotApply") : t("detail.notPunishable");
     case 2:
-      return "Not started: we need the remand order date";
+      return t("detail.needRemandDate");
     case 6:
-      return kase.still_on_remand === null
-        ? "Not started: we need to know if the person is still on remand."
-        : "Not started: no release date on the record.";
+      return kase.still_on_remand === null ? t("detail.needStillOnRemand") : t("detail.noRelease");
     case 3:
-      return kase.still_on_remand === null
-        ? "Not started: we need to know if the person is still on remand."
-        : "Not started: no extension on the record.";
+      return kase.still_on_remand === null ? t("detail.needStillOnRemand") : t("detail.noExtension");
     default:
-      return "Not started: no hearing date on the record.";
+      return t("detail.noHearing");
   }
 }
 
-export function buildMilestones(kase: SavedCase, clock: Clock | null): MilestoneView[] {
+export function buildMilestones(kase: SavedCase, clock: Clock | null, t: Translator = englishT): MilestoneView[] {
   const byId = new Map<string, ClockDeadline>();
   clock?.deadlines.forEach((d) => byId.set(d.rule_id, d));
 
   return MILESTONES.map((step, index) => {
+    const title = t(step.title);
+    const period = step.period ? t(step.period) : "";
+    const summary = t(step.summary);
     const found = step.ruleIds.map((id) => byId.get(id)).find((d): d is ClockDeadline => Boolean(d));
     if (!found) {
-      return {
-        index,
-        title: step.title,
-        period: step.period,
-        summary: step.summary,
-        status: "Not started",
-        ruleId: null,
-        dateLine: "",
-        detail: missingReason(index, kase),
-      };
+      return { index, title, period, summary, status: "Not started", ruleId: null, dateLine: "", detail: missingReason(index, kase, t) };
     }
 
-    // Arrest recorded: with no record date, the engine says "passed". The screen says Unknown instead,
-    // because the rules note says the family may simply not know. The engine itself is unchanged.
-    if (index === 0 && found.status === "passed" && !kase.arrest_recorded_date) {
+    // The engine says "unknown", with a message, when a date the family may not know is missing
+    // (the arrest record). The screen shows that message instead of a date count.
+    if (found.status === "unknown" && found.message) {
       return {
-        index,
-        title: step.title,
-        period: step.period,
-        summary: step.summary,
-        status: "Unknown",
-        ruleId: found.rule_id,
-        dateLine: `Deadline: ${formatDate(found.deadline_date)}`,
-        detail: "Unknown: ask the police station",
+        index, title, period, summary, status: "Unknown", ruleId: found.rule_id,
+        dateLine: t("dateline", { date: formatDate(found.deadline_date, t) }),
+        detail: t("detail.unknownArrest"),
       };
     }
 
     const status = statusFromEngine(found.status);
     let detail = "";
-    if (found.status === "passed") detail = `${daysPhrase(found.days_overdue)} overdue`;
-    if (found.status === "met late") detail = `Met late on ${formatDate(found.completed_on)}`;
+    if (found.status === "passed") detail = t("detail.daysOverdue", { days: daysPhrase(found.days_overdue, t) });
+    if (found.status === "met late") detail = t("detail.metLate", { date: formatDate(found.completed_on, t) });
     if (found.status === "due soon" || found.status === "upcoming") {
-      detail = found.days_left === 0 ? "Today" : `${daysPhrase(found.days_left ?? 0)} left`;
+      detail = found.days_left === 0 ? t("detail.today") : t("detail.daysLeft", { days: daysPhrase(found.days_left ?? 0, t) });
     }
-    if (found.status === "met") detail = `Met on ${formatDate(found.completed_on)}`;
-    if (found.status === "unknown") detail = "Needs a date to work out this step";
+    if (found.status === "met") detail = t("detail.met", { date: formatDate(found.completed_on, t) });
+    if (found.status === "unknown") detail = t("detail.needsDate");
 
     return {
-      index,
-      title: step.title,
-      period: step.period,
-      summary: step.summary,
-      status,
+      index, title, period, summary, status,
       ruleId: found.rule_id,
-      dateLine: `Deadline: ${formatDate(found.deadline_date)}`,
+      dateLine: t("dateline", { date: formatDate(found.deadline_date, t) }),
       detail,
     };
   });
