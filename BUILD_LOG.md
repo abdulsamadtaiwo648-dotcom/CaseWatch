@@ -866,6 +866,63 @@ and wen tey press record as well so tey can pspeak any language tey understand
 
 ---
 
+### Task 27: Send today's date with the story (weekdays become dates)
+
+**Time:** Fri 22:45 UTC
+
+**Prompt I gave the agent:**
+
+```
+Send today's date to Gemini in /cases/extract so relative dates like 'Monday night' become real dates. Add a test.
+```
+
+**What the agent produced:**
+- `app/ai.py`: `extract_case_fields` takes an optional `today` (default: the server's date) and sends "Today's date is YYYY-MM-DD (weekday)." with the story. The instructions tell the model to use the most recent such weekday before today when the account names a weekday without a date.
+- `tests/test_extract.py`: a test that today's date is sent and the arrest date comes back as the stub gives it; a test that the weekday rule is in the instructions.
+
+**A conflict to decide:** CLAUDE.md says the AI never calculates dates, and all date maths is in `app/rules.py`. Resolving "Monday" is date maths, so this breaks that rule. It was built as asked. The alternative is to resolve weekdays in code, from the story, and keep the model out of it.
+
+**How it was tested:**
+- `python -m pytest -q`: **180 passed in 2.08s** (two new tests).
+- One live Gemini call with the sample story "Police arrest my brother Monday night for Tanke. Dem never carry am go court.": HTTP 200, source `gemini`, arrest date **2026-12-14**.
+
+**Result:** worked. Open: the conflict with CLAUDE.md above.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none saved to the repository_
+
+---
+
+### Task 28: Place of arrest kept apart from place held (bug 4)
+
+**Time:** Fri 23:05 UTC
+
+**Prompt I gave the agent:**
+
+```
+Don't fill place_held from where the arrest happened; add place_of_arrest. Add a test with the sample story.
+```
+
+**What the agent produced:**
+- `app/ai.py`: a new `place_of_arrest` field. The instructions say `place_held` is only where the person is held now, "Not the place of arrest."
+- `data/sample_stories.json`: the design's sample story gives `place_of_arrest` "Tanke" and `place_held` null. Its names list is now empty: "Tanke" is a place in that story, not a name, and listing it would have redacted the place.
+- `frontend/src`: the confirm screen shows "Place of arrest (from the account)" as information, not saved yet, like place and charge.
+- `tests/test_extract.py`: tests with the sample story (no key, and a stubbed Gemini reply) check that the place of arrest is "Tanke" and the place held is empty; a test checks the instructions separate the two.
+
+**How it was tested:**
+- `python -m pytest -q`: **183 passed**.
+- `npx tsc --noEmit`: no errors. `npx vitest run`: **16 passed**. `npm run build`: passes, and `frontend/dist` is rebuilt.
+- One live Gemini call with the sample story: HTTP 200, `place_of_arrest` "Tanke", `place_held` null, `arrest_date` 2026-12-14.
+
+**Result:** worked (bug 4).
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none saved to the repository_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -941,3 +998,5 @@ One line per task, added as work happens.
 | Thu 23:45 UTC | Voice choice for Listen: the family picks a YarnGPT voice (190 SQLite, 188 Postgres with 2 skipped, 19 frontend tests passing; live YarnGPT not called) | worked in tests (live voice list not checked) |
 | Thu 23:55 UTC | Remember the family's Listen language in this browser (23 frontend tests passing) | worked in tests |
 | Fri 00:05 UTC | Record in any language: English version of each recording beside the transcript (195 SQLite, 193 Postgres with 2 skipped, 23 frontend tests passing; live YarnGPT not called) | worked in tests (real recording not tried) |
+| Fri 22:45 UTC | Task 27: today's date sent with the story; weekdays resolve (Monday night gave 2026-12-14 live; 180 tests passing). Conflicts with CLAUDE.md 'AI never calculates dates' | worked |
+| Fri 23:05 UTC | Task 28: place of arrest kept apart from place held (bug 4); sample story tested (183 Python, 16 frontend tests passing; live check OK) | worked |

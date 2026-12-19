@@ -11,7 +11,8 @@
       "place_held": "Ilorin Divisional Police Station",
       "charge": "theft of a phone",
       "remand_order_date": "2026-03-06",
-      "court_appearance_date": "2026-03-20"
+      "court_appearance_date": "2026-03-20",
+      "place_of_arrest": null
     }
   },
   {
@@ -27,7 +28,8 @@
       "place_held": "Oyo Road Police Station",
       "charge": null,
       "remand_order_date": null,
-      "court_appearance_date": null
+      "court_appearance_date": null,
+      "place_of_arrest": null
     }
   },
   {
@@ -42,22 +44,22 @@
       "place_held": "Ilorin Division station",
       "charge": "stealing of generator",
       "remand_order_date": "2026-05-13",
-      "court_appearance_date": "2026-05-27"
+      "court_appearance_date": "2026-05-27",
+      "place_of_arrest": null
     }
   },
   {
     "id": "sample-story-4",
     "language": "Pidgin",
     "story": "Police arrest my brother Monday night for Tanke. Dem never carry am go court.",
-    "names": [
-      "Tanke"
-    ],
+    "names": [],
     "sample_extraction": {
       "arrest_date": null,
       "place_held": null,
       "charge": null,
       "remand_order_date": null,
-      "court_appearance_date": null
+      "court_appearance_date": null,
+      "place_of_arrest": "Tanke"
     }
   }
 ]

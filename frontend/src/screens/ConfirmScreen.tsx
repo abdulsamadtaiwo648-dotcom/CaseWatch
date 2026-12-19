@@ -94,6 +94,12 @@ export default function ConfirmScreen({ details, setDetails, notFound, extractio
         <p className="mt-2 text-base leading-relaxed text-muted">Check these details against what you know. The arrest date starts the clock. If you’re unsure about a detail, leave it blank rather than guessing.</p>
         {extraction?.label && <p className="mt-3 rounded-xl bg-[#f4f4f4] p-3 text-base">{extraction.label}</p>}
         {extraction?.warnings.map((w) => <p key={w} className="mt-2 text-base text-muted">{w}</p>)}
+        {extraction?.fields.place_of_arrest && (
+          <p className="mt-3 text-base">
+            <span className="font-semibold">Place of arrest (from the account):</span> {extraction.fields.place_of_arrest}
+            <span className="block text-sm text-muted">Shown here, not saved yet. The place held is a separate question below.</span>
+          </p>
+        )}
 
         <div className="mt-5 space-y-4">
           {MAIN_FIELDS.map(({ key, name, type }) => {

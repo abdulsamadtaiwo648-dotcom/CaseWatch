@@ -49,6 +49,7 @@ export interface Extraction {
   label: string | null;
   fields: {
     arrest_date: string | null;
+    place_of_arrest: string | null;
     place_held: string | null;
     charge: string | null;
     remand_order_date: string | null;

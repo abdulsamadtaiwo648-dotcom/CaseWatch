@@ -22,14 +22,15 @@ load_dotenv()
 
 NOTICE = "This is guidance, not legal advice."
 AI_BUSY = "The AI service did not answer. It may be busy. Wait a minute and try again."
-FIELDS = ("arrest_date", "place_held", "charge", "remand_order_date", "court_appearance_date")
+FIELDS = ("arrest_date", "place_of_arrest", "place_held", "charge", "remand_order_date", "court_appearance_date")
 DATE_FIELDS = ("arrest_date", "remand_order_date", "court_appearance_date")
 SAMPLE_STORIES_PATH = os.path.join(os.path.dirname(__file__), "..", "data", "sample_stories.json")
 
 INSTRUCTIONS = """You read a family's account of an arrest in Nigeria. The account may be in English or Pidgin.
 Return only a JSON object with exactly these keys:
 - "arrest_date": the date of arrest, as YYYY-MM-DD, or null
-- "place_held": the police station or place where the person is held, or null
+- "place_of_arrest": the place where the person was arrested (a street, area or town), or null
+- "place_held": only the police station or custodial centre where the person is held now, or null. Not the place of arrest.
 - "charge": the offence the person is charged with, in the words of the account, or null
 - "remand_order_date": the date the magistrate or court remanded the person in custody, as YYYY-MM-DD, or null
 - "court_appearance_date": the next court date, as YYYY-MM-DD, or null
@@ -37,7 +38,9 @@ Return only a JSON object with exactly these keys:
 Rules:
 - Use only what the account says. If it does not say, use null. Do not guess.
 - Use [PERSON-n] codes exactly as they appear. Never write a person's name.
-- Do not work out dates from other dates. Copy only dates that are stated.
+- A date the account states: copy it as YYYY-MM-DD.
+- A weekday with no date (for example "Monday night"): use the most recent such weekday before today's date, as YYYY-MM-DD. Today's date is given below the account.
+- Otherwise use null.
 - Output JSON only, with no other text.
 
 The account:
@@ -125,7 +128,7 @@ def _sample_response(story: str) -> dict:
     return {"source": "sample", "label": label, "fields": fields, "warnings": [], "notice": NOTICE}
 
 
-def extract_case_fields(story: str, names: list[str] | None = None) -> dict:
+def extract_case_fields(story: str, names: list[str] | None = None, today: date | None = None) -> dict:
     """Read a family's story into case fields.
 
     `names` are the people named in the story. They are replaced with codes before
@@ -138,7 +141,8 @@ def extract_case_fields(story: str, names: list[str] | None = None) -> dict:
     model = gemini_model()
 
     codes = make_codes(names or [])
-    payload = prepare_request([INSTRUCTIONS, story], codes)
+    today = today or date.today()
+    payload = prepare_request([INSTRUCTIONS, story, f"Today's date is {today.isoformat()} ({today:%A})."], codes)
 
     from google.genai import types
 
