@@ -83,5 +83,15 @@ export const markSent = (caseId: number, sent: { rule_id: string; office: Office
 export const listSent = (caseId: number) =>
   request<{ case_id: number; sent: SentRecord[] }>(`/cases/${caseId}/sent`);
 
-export const textToSpeech = (text: string, targetLanguage: VoiceLanguage) =>
-  postJson<{ stream_url: string }>("/voice/tts", { text, target_language: targetLanguage });
+export interface VoiceOption {
+  id: string;
+  name: string;
+  default: boolean;
+}
+
+// The voices the family can choose from. The server gets them from YarnGPT, so no key reaches the page.
+export const listVoices = () => request<{ voices: VoiceOption[] }>("/voice/voices");
+
+// `voice` is optional: left out, YarnGPT's default voice is used.
+export const textToSpeech = (text: string, targetLanguage: VoiceLanguage, voice?: string) =>
+  postJson<{ stream_url: string }>("/voice/tts", { text, target_language: targetLanguage, voice: voice || undefined });

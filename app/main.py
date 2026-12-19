@@ -28,6 +28,7 @@ class ExtractRequest(BaseModel):
 class ListenRequest(BaseModel):
     text: str = Field(min_length=1, max_length=5000)
     target_language: Literal["yo", "ha", "ig", "pcm"]
+    voice: Optional[str] = Field(default=None, max_length=64)  # a voice id from GET /voice/voices; blank = default
 
 
 @app.post("/cases/extract")
@@ -264,13 +265,24 @@ def voice_status() -> dict:
     return {"enabled": voice.voice_enabled()}
 
 
+@app.get("/voice/voices")
+def voice_voices() -> dict:
+    """The voices the family can choose for Listen. Returns no key."""
+    if not voice.voice_enabled():
+        raise HTTPException(status_code=503, detail="voice is not set up on this server")
+    try:
+        return {"voices": voice.list_voices()}
+    except voice.VoiceError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
+
+
 @app.post("/voice/tts")
 def voice_tts(body: ListenRequest) -> dict:
     """Listen: mint a stream ticket for the text. The page plays stream_url."""
     if not voice.voice_enabled():
         raise HTTPException(status_code=503, detail="voice is not set up on this server")
     try:
-        return voice.prepare_tts(body.text, body.target_language)
+        return voice.prepare_tts(body.text, body.target_language, body.voice)
     except voice.VoiceError as exc:
         raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
 

@@ -777,6 +777,38 @@ vercel
 
 ---
 
+### Voice choice for Listen: the family picks a YarnGPT voice
+
+**Time:** Thu 23:45 UTC
+
+**Prompt I gave the agent:**
+
+```
+wait let first fix te ai voice i want te user to be able to select a voice of tere coice
+```
+
+**What the agent produced:**
+- `app/voice.py`: `list_voices()` gets the voices from YarnGPT with the server's key and returns `{id, name, default}`. Items without a usable id are left out. `prepare_tts()` sends the chosen `voice` only when one is given, so YarnGPT's default is used otherwise.
+- `app/main.py`: `GET /voice/voices` (503 without a key, no key in the reply). `POST /voice/tts` takes an optional `voice`.
+- `frontend/src/api.ts`: `listVoices()`; `textToSpeech(text, lang, voice?)`.
+- `frontend/src/screens/LawScreen.tsx`: a "Voice" dropdown beside "Listen in", shown only when the server returns voices. "Default voice" is the first choice. If the list fails to load, Listen still works with the default.
+- `tests/test_voice.py`: the list is returned without the key; both list shapes work; unsafe ids are left out; the chosen voice is sent; no voice is sent when none is chosen; an unsafe voice id gives 422 and makes no request.
+- `frontend/src/api.test.ts`: the list call, the chosen voice sent, and no voice sent when none is chosen.
+
+**Not confirmed:** YarnGPT's voice list is not in its public docs. The voice field name (`voice`) comes from the docs. The list's response shape is an assumption, so the code accepts the two likely shapes. Check the first live call to `/voice/voices` and adjust if needed.
+
+**How it was tested:**
+- `python -m pytest -q` (SQLite): **190 passed**.
+- Local PostgreSQL 16: **188 passed, 2 skipped**. The run first failed because a leftover `case_access` table from another branch was in the local test database; I dropped that table.
+- `npx tsc --noEmit`, `npx vitest run` (**19 passed**), `npm run build`: pass.
+- No real YarnGPT call was made, so no credits were spent.
+
+**Result:** worked in tests. Not tried with the live YarnGPT key yet.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -849,3 +881,4 @@ One line per task, added as work happens.
 | Fri 15:01 UTC | Task 13: ACJA scope note added to drafts (150 tests passing) | worked |
 | Fri 14:59 UTC | Task 12: Draft the request, POST /cases/{id}/actions/draft, AI chooses office from fixed list (147 tests passing; live Gemini not run) | worked |
 | Fri 14:49 UTC | Task 11: Explain the law, GET /cases/{id}/deadlines/{rule}/explain, quotes checked against /laws (134 tests passing; live Gemini not run) | worked |
+| Thu 23:45 UTC | Voice choice for Listen: the family picks a YarnGPT voice (190 SQLite, 188 Postgres with 2 skipped, 19 frontend tests passing; live YarnGPT not called) | worked in tests (live voice list not checked) |

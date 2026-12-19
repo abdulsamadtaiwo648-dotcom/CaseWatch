@@ -1,7 +1,7 @@
 // Screen 4: what the law says. The explanation and the quote come from
 // GET /cases/{id}/deadlines/{rule}/explain. Listen calls POST /voice/tts (YarnGPT).
 import { useEffect, useState } from "react";
-import { getExplanation, textToSpeech } from "../api";
+import { getExplanation, listVoices, textToSpeech, type VoiceOption } from "../api";
 import Icon from "../components/Icon";
 import { buildMilestones } from "../lib/milestones";
 import type { Clock, Explanation, SavedCase, VoiceLanguage } from "../types";
@@ -30,6 +30,18 @@ export default function LawScreen({ kase, clock, index, setIndex, voiceEnabled, 
   const [language, setLanguage] = useState<VoiceLanguage>("pcm");
   const [audioUrl, setAudioUrl] = useState("");
   const [listening, setListening] = useState(false);
+  const [voices, setVoices] = useState<VoiceOption[]>([]);
+  const [voice, setVoice] = useState(""); // "" means YarnGPT's default voice
+
+  useEffect(() => {
+    if (!voiceEnabled) return;
+    let cancelled = false;
+    // If the list cannot be loaded, Listen still works with the default voice.
+    listVoices()
+      .then(({ voices: list }) => { if (!cancelled) setVoices(list); })
+      .catch(() => { if (!cancelled) setVoices([]); });
+    return () => { cancelled = true; };
+  }, [voiceEnabled]);
 
   const views = kase ? buildMilestones(kase, clock) : [];
   const view = views[index];
@@ -56,7 +68,7 @@ export default function LawScreen({ kase, clock, index, setIndex, voiceEnabled, 
     setError("");
     setListening(true);
     try {
-      const body = await textToSpeech(explanation.explanation, language);
+      const body = await textToSpeech(explanation.explanation, language, voice);
       setAudioUrl(body.stream_url);
     } catch (err) {
       setError((err as Error).message);
@@ -103,12 +115,21 @@ export default function LawScreen({ kase, clock, index, setIndex, voiceEnabled, 
       {explanation?.warnings.map((w) => <p key={w} className="mt-2 text-sm text-muted">{w}</p>)}
       {error && <p role="alert" className="mt-3 font-semibold text-[#af151b]">{error}</p>}
 
-      <div className="mt-5 grid gap-3 sm:grid-cols-2 sm:items-end">
+      <div className={`mt-5 grid gap-3 sm:items-end ${voices.length > 0 ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
         {voiceEnabled && plain && (
           <div>
             <label htmlFor="language" className="mb-1.5 block text-base font-semibold">Listen in</label>
             <select id="language" className={field} value={language} onChange={(e) => setLanguage(e.target.value as VoiceLanguage)}>
               {LANGUAGES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+            </select>
+          </div>
+        )}
+        {voiceEnabled && plain && voices.length > 0 && (
+          <div>
+            <label htmlFor="voice" className="mb-1.5 block text-base font-semibold">Voice</label>
+            <select id="voice" className={field} value={voice} onChange={(e) => setVoice(e.target.value)}>
+              <option value="">Default voice</option>
+              {voices.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
             </select>
           </div>
         )}
