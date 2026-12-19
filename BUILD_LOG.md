@@ -809,6 +809,31 @@ wait let first fix te ai voice i want te user to be able to select a voice of te
 
 ---
 
+### Remember the family's Listen language
+
+**Time:** Thu 23:55 UTC
+
+**Prompt I gave the agent:**
+
+```
+firast let te user be able to select tere prefarrable language
+```
+
+**What the agent produced:**
+- `frontend/src/lib/language.ts`: the four Listen languages (Pidgin, Yorùbá, Hausa, Igbo), and save and load of the chosen language in this browser's localStorage. A blocked or unsupported value falls back to Pidgin.
+- `frontend/src/screens/LawScreen.tsx`: the "Listen in" choice starts from the saved language, and each change is saved.
+- `frontend/src/lib/language.test.ts`: default, remembered choice, unsupported value, and blocked storage.
+
+**Interpretation:** I took "preferable language" to mean the language for Listen, which already had a selector that reset each visit. English is not offered for Listen, because YarnGPT supports only the four languages above. Changing the language of the whole app is not part of this.
+
+**How it was tested:** `npx vitest run`: **23 passed**. `npx tsc --noEmit` and `npm run build`: pass. Not checked in a browser.
+
+**Result:** worked in tests.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -882,3 +907,4 @@ One line per task, added as work happens.
 | Fri 14:59 UTC | Task 12: Draft the request, POST /cases/{id}/actions/draft, AI chooses office from fixed list (147 tests passing; live Gemini not run) | worked |
 | Fri 14:49 UTC | Task 11: Explain the law, GET /cases/{id}/deadlines/{rule}/explain, quotes checked against /laws (134 tests passing; live Gemini not run) | worked |
 | Thu 23:45 UTC | Voice choice for Listen: the family picks a YarnGPT voice (190 SQLite, 188 Postgres with 2 skipped, 19 frontend tests passing; live YarnGPT not called) | worked in tests (live voice list not checked) |
+| Thu 23:55 UTC | Remember the family's Listen language in this browser (23 frontend tests passing) | worked in tests |
