@@ -1518,6 +1518,9 @@ Listen fails on the live site: our /voice/tts returns 422 'request validation fa
 ### Feature: "Coming up" alarm for the deadline due within 48 hours
 
 **Time:** Fri 09:00 UTC
+### Bug: case codes were guessable (KW-0001, KW-0002, ...)
+
+**Time:** Fri 08:00 UTC
 
 **Prompt I gave the agent:**
 
@@ -1540,6 +1543,56 @@ Find the next deadline due within 48 hours. Show a 'Coming up' alarm at the top 
 - Not run against the live Gemini model, and not checked in a browser.
 
 **Result:** worked in tests. The live model still needs checking.
+Random case codes. KW-0001 can be guessed now that codes and PINs open cases. It's a short fix: "Make case codes random and non-sequential (format KW-XXXX-XX, no O/0 or I/1), keep existing codes working, add a test."
+```
+
+**What the agent produced:**
+- `app/models.py`: `random_case_code()` makes codes such as `KW-7FQ3-X2`, using `secrets`. The alphabet leaves out O, 0, I and 1. `next_case_code()` tries a random code until it finds one no stored case uses, up to 10 times, and raises an error rather than reuse a code.
+- Older `KW-NNNN` codes are not changed. The open route still matches them exactly, and a test checks that `KW-0001` still opens its case.
+- `frontend/src/screens/CasesScreen.tsx`: the open-case placeholder shows `KW-XXXX-XX`.
+- `tests/test_case_codes.py`: the new format; codes are not sequential; the alphabet has no O, 0, I or 1; a collision is retried; the server gives up rather than reuse a code; an older code still opens; a code the client sends is kept.
+
+**How it was tested:**
+- `python -m pytest -q` (SQLite): **321 passed**. Local PostgreSQL 16: **320 passed, 2 skipped**.
+- `npx vitest run`: **45 passed**. `npx tsc --noEmit` and `npm run build`: pass.
+- `pyflakes` on `app` and `tests`: clean.
+
+**Result:** worked in tests. Codes that were already issued keep working.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+---
+
+### Bug: a new case still gets KW-0002 on the live site
+
+**Time:** Fri 10:00 UTC
+
+**Prompt I gave the agent:**
+
+```
+Live test after deploy: a new case still gets KW-0002, so codes are still sequential in production. Find where case_code is created for new cases in the live path (including the Postgres/Neon path, not only SQLite), and use a cryptographically random code (secrets module), format KW-XXXX-XX, alphabet without O/0/I/1, retrying on a collision. Add a test that creates 20 cases and checks no two codes are sequential. Log it in BUILD_LOG.md.
+```
+
+**Cause:** the random-code change (PR #29) had been written, but it was never merged. `main` still had the sequential `next_case_code()`, so production kept giving KW-0002.
+
+**Where codes are created in the live path:** `POST /cases` in `app/main.py` calls `models.next_case_code(conn)` when no code is sent. `next_case_code` runs the same SQL on SQLite and on Postgres (Neon), with the wrapper that turns `?` into `%s`. Both paths use the same function, and the Postgres path is covered by the test run.
+
+**What the agent produced:**
+- PR #29 is merged into `main` after this entry. It contains:
+  - `random_case_code()` in `app/models.py`: makes codes such as `KW-7FQ3-X2` with `secrets.choice`. The alphabet has no O, 0, I or 1.
+  - `next_case_code()`: tries a random code until none of the stored cases uses it. It tries up to 10 times and raises an error rather than reuse a code.
+- `tests/test_case_codes.py`:
+  - creating 20 cases gives 20 different codes, all in the format, none sequential (checked by reading each code as a base-36 number);
+  - the code is made with the `secrets` module (the test wraps `secrets.choice` and checks the alphabet it is given);
+  - a collision is retried; the server gives up rather than reuse a code;
+  - an older `KW-0001` still opens its case.
+
+**How it was tested:**
+- `python -m pytest -q` (SQLite): **323 passed**. Local PostgreSQL 16: **322 passed, 2 skipped**.
+- `pyflakes` is clean.
+- The Postgres run covers the Neon path. Not run on Neon itself.
+
+**Result:** worked in tests. Production needs a redeploy from `main`, and then a new case should get a random code.
 
 **What I changed myself:** _[Abdulsamad to fill in]_
 
@@ -1649,3 +1702,5 @@ One line per task, added as work happens.
 | Fri 05:00 UTC | Listen: timeout gives a clear 504; failures log status and code, never the key; the page shows 'Voice isn't available right now' (314 SQLite, 312 Postgres with 2 skipped, 45 frontend passing; YarnGPT mocked) | worked in tests; live cause not yet seen |
 | Fri 07:00 UTC | Listen: always send a voice (default: marked default, else first); cache the voice list for an hour; cause found by calling YarnGPT directly from PowerShell (314 SQLite, 312 Postgres with 2 skipped, 45 frontend passing; YarnGPT mocked) | worked in tests; live test by the owner still to do |
 | Fri 09:00 UTC | 'Coming up' alarm: the one deadline ending today or tomorrow, with what it is and the one action; Gemini writes it in the chosen language from the law text only; generic action when the law text is not in /laws (330 SQLite, 329 Postgres with 2 skipped, 45 frontend passing) | worked in tests; live model not yet checked |
+| Fri 08:00 UTC | Random case codes KW-XXXX-XX (no O, 0, I, 1); older KW-NNNN codes keep working; collisions retried (321 SQLite, 320 Postgres with 2 skipped, 45 frontend passing) | worked in tests |
+| Fri 10:00 UTC | New case codes on the live site were still KW-0002: the random-code change had not been merged. Merged it; added a 20-case test and a secrets test (323 SQLite, 322 Postgres with 2 skipped) | worked in tests; redeploy and a live check still needed |
