@@ -12,6 +12,7 @@ between requests.
 from __future__ import annotations
 
 import os
+import secrets
 import re
 import sqlite3
 from typing import Any
@@ -201,15 +202,24 @@ def _bool_to_db(value: Optional[bool]) -> Optional[int]:
 CASE_CODE_PREFIX = "KW-"
 
 
-def next_case_code(conn) -> str:
-    """The next case code after the highest KW-NNNN in the database, e.g. KW-0001, KW-0002.
-    Sample codes (SAMPLE-...) do not count."""
-    numbers = []
-    for row in conn.execute("SELECT case_code FROM cases WHERE case_code LIKE 'KW-%'"):
-        match = re.fullmatch(r"KW-(\d+)", row["case_code"])
-        if match:
-            numbers.append(int(match.group(1)))
-    return f"{CASE_CODE_PREFIX}{(max(numbers) if numbers else 0) + 1:04d}"
+# Letters and digits without the look-alikes O, 0, I and 1, so a code can be read aloud or written down.
+CASE_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+CASE_CODE_PATTERN = re.compile(r"^KW-[A-Z2-9]{4}-[A-Z2-9]{2}$")
+
+
+def random_case_code() -> str:
+    """A random, non-sequential code such as KW-7FQ3-X2. Not guessable from other codes."""
+    part = lambda n: "".join(secrets.choice(CASE_CODE_ALPHABET) for _ in range(n))  # noqa: E731
+    return f"{CASE_CODE_PREFIX}{part(4)}-{part(2)}"
+
+
+def next_case_code(conn, attempts: int = 10) -> str:
+    """A new random case code that no stored case uses. Older KW-NNNN codes keep working as they are."""
+    for _ in range(attempts):
+        code = random_case_code()
+        if conn.execute("SELECT 1 AS found FROM cases WHERE case_code = ?", (code,)).fetchone() is None:
+            return code
+    raise RuntimeError("could not find a free case code")
 
 
 def insert_case(conn, case: Case) -> bool:

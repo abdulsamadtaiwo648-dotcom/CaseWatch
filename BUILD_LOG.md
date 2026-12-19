@@ -1515,6 +1515,33 @@ Listen fails on the live site: our /voice/tts returns 422 'request validation fa
 
 ---
 
+### Bug: case codes were guessable (KW-0001, KW-0002, ...)
+
+**Time:** Fri 08:00 UTC
+
+**Prompt I gave the agent:**
+
+```
+Random case codes. KW-0001 can be guessed now that codes and PINs open cases. It's a short fix: "Make case codes random and non-sequential (format KW-XXXX-XX, no O/0 or I/1), keep existing codes working, add a test."
+```
+
+**What the agent produced:**
+- `app/models.py`: `random_case_code()` makes codes such as `KW-7FQ3-X2`, using `secrets`. The alphabet leaves out O, 0, I and 1. `next_case_code()` tries a random code until it finds one no stored case uses, up to 10 times, and raises an error rather than reuse a code.
+- Older `KW-NNNN` codes are not changed. The open route still matches them exactly, and a test checks that `KW-0001` still opens its case.
+- `frontend/src/screens/CasesScreen.tsx`: the open-case placeholder shows `KW-XXXX-XX`.
+- `tests/test_case_codes.py`: the new format; codes are not sequential; the alphabet has no O, 0, I or 1; a collision is retried; the server gives up rather than reuse a code; an older code still opens; a code the client sends is kept.
+
+**How it was tested:**
+- `python -m pytest -q` (SQLite): **321 passed**. Local PostgreSQL 16: **320 passed, 2 skipped**.
+- `npx vitest run`: **45 passed**. `npx tsc --noEmit` and `npm run build`: pass.
+- `pyflakes` on `app` and `tests`: clean.
+
+**Result:** worked in tests. Codes that were already issued keep working.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -1618,3 +1645,4 @@ One line per task, added as work happens.
 | Fri 04:00 UTC | Live test story: extraction now gives arrest time, the first court date, still on remand, and remand extended; the next court date is never used as the first; the real story is not in the repo, a made-up fixture is (300 SQLite, 298 Postgres with 2 skipped, 45 frontend passing) | worked in tests; live model not yet checked |
 | Fri 05:00 UTC | Listen: timeout gives a clear 504; failures log status and code, never the key; the page shows 'Voice isn't available right now' (314 SQLite, 312 Postgres with 2 skipped, 45 frontend passing; YarnGPT mocked) | worked in tests; live cause not yet seen |
 | Fri 07:00 UTC | Listen: always send a voice (default: marked default, else first); cache the voice list for an hour; cause found by calling YarnGPT directly from PowerShell (314 SQLite, 312 Postgres with 2 skipped, 45 frontend passing; YarnGPT mocked) | worked in tests; live test by the owner still to do |
+| Fri 08:00 UTC | Random case codes KW-XXXX-XX (no O, 0, I, 1); older KW-NNNN codes keep working; collisions retried (321 SQLite, 320 Postgres with 2 skipped, 45 frontend passing) | worked in tests |

@@ -114,7 +114,7 @@ export default function CasesScreen({ onOpen, onStart }: Props) {
           <strong>{t("cases.forgotStrong")}</strong> {t("cases.forgotText")}
         </p>
         <label htmlFor="open-code" className="mt-3 mb-1.5 block text-base font-semibold">{t("cases.code")}</label>
-        <input id="open-code" value={openCode} onChange={(e) => setOpenCode(e.target.value)} placeholder="KW-0001"
+        <input id="open-code" value={openCode} onChange={(e) => setOpenCode(e.target.value)} placeholder="KW-XXXX-XX"
           autoComplete="off" className={`${field} min-w-0`} />
         <label htmlFor="open-pin" className="mt-3 mb-1.5 block text-base font-semibold">{t("cases.pin")}</label>
         <input id="open-pin" type="password" inputMode="numeric" autoComplete="off" maxLength={6}
