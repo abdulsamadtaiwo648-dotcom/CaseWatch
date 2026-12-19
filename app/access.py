@@ -16,6 +16,9 @@ import secrets
 
 DEVICE_HEADER = "X-Device-Key"
 PIN_PATTERN = r"^\d{4,6}$"
+# A case refuses every PIN for this long after this many wrong tries in a row.
+PIN_MAX_FAILURES = 5
+PIN_LOCK_MINUTES = 15
 _PIN_RE = re.compile(PIN_PATTERN)
 _PBKDF2_ITERATIONS = 200_000
 
