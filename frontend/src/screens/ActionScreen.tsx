@@ -1,7 +1,7 @@
 // Screen 5: take action. The letter comes from POST /cases/{id}/actions/draft, the office is the one the
 // server chooses, and "Save as sent" calls POST /cases/{id}/actions/sent. The sent list is GET /cases/{id}/sent.
 import { useEffect, useState } from "react";
-import { draftRequest, listSent, markSent } from "../api";
+import { draftRequest, listContacts, listSent, markSent, type Office } from "../api";
 import Icon from "../components/Icon";
 import { AID_URL } from "../components/Chrome";
 import { formatDate } from "../lib/milestones";
@@ -38,6 +38,8 @@ export default function ActionScreen({ kase, clock, index, onBack }: Props) {
   const [sent, setSent] = useState<SentRecord[]>([]);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
+  const [offices, setOffices] = useState<Office[]>([]);
+  const [officeNote, setOfficeNote] = useState("");
   const [loading, setLoading] = useState(false);
 
   // The step the family picked on the clock, if it has passed. Otherwise the server picks the first passed step.
@@ -67,6 +69,14 @@ export default function ActionScreen({ kase, clock, index, onBack }: Props) {
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [kase, clock, pickedRule]);
+
+  useEffect(() => {
+    let cancelled = false;
+    listContacts()
+      .then((data) => { if (!cancelled) { setOffices(data.offices); setOfficeNote(data.note); } })
+      .catch(() => { if (!cancelled) setOffices([]); }); // the directory is optional; the action still works without it
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     if (!kase) return;
@@ -150,6 +160,30 @@ export default function ActionScreen({ kase, clock, index, onBack }: Props) {
           </div>
           {status && <p role="status" className="mt-3 text-base text-muted">{status}</p>}
         </>
+      )}
+
+      {offices.length > 0 && (
+        <div className="mt-6">
+          <h2 className="text-base font-bold">Offices to contact</h2>
+          <p className="mt-1 text-sm text-muted">{officeNote}</p>
+          <ul className="mt-2 space-y-3">
+            {offices.map((office) => (
+              <li key={office.id} className="rounded-xl border border-line p-3 text-base">
+                <p className="font-semibold">{office.name}</p>
+                {office.address && <p className="mt-1 text-muted">{office.address}</p>}
+                <p className="mt-1 text-sm text-muted">{office.address_note}</p>
+                <p className="mt-1 text-sm">
+                  {office.phone
+                    ? <a className={link} href={`tel:${office.phone.replace(/\s/g, "")}`}>Call {office.phone}</a>
+                    : <span className="text-muted">Phone: {office.phone_note}</span>}
+                </p>
+                <p className="mt-1 text-xs text-muted">
+                  Source: <a className={link} href={office.source_url} target="_blank" rel="noreferrer">{new URL(office.source_url).hostname}</a>, checked {office.verified_on}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       {sent.length > 0 && (

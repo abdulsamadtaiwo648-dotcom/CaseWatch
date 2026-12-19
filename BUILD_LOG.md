@@ -1155,6 +1155,32 @@ for te sms leave it as demo for te forget pin do it and for te private key make 
 
 ---
 
+### Offices to contact: courts, Correctional Service and police in Kwara
+
+**Time:** Fri 01:10 UTC
+
+**Prompt I gave the agent:**
+
+```
+b  (option b: the agent looks up official sources for the contact list)
+```
+
+**What the agent produced:**
+- `data/contacts.json`: three offices, each with a source link and the date checked: Kwara State High Court, Ilorin; Kwara State Police Command headquarters, Ilorin; Oke-Kura Custodial Centre (medium security), Old Ilorin.
+- `app/main.py`: `GET /contacts` returns the list. No key is needed.
+- `frontend/src/screens/ActionScreen.tsx`: an "Offices to contact" section, with addresses, the source, and a "Call" link only when a phone number is confirmed.
+- `tests/test_contacts.py`: every office has a source and a check date; phones are empty or in a real format; ids are unique; the route works without a key.
+
+**What was not found, and why no phone numbers are in the file:** web searches found no verified phone number for any of the three offices. Two sources give different addresses for the High Court, so both are noted. The Correctional Service command headquarters was not found. Numbers were not guessed. Each phone needs someone to call the office and confirm it before it is added.
+
+**How it was tested:** `python -m pytest -q` (SQLite): **259 passed**. Local PostgreSQL: **257 passed, 2 skipped**. `npx vitest run`: **27 passed**. `npx tsc --noEmit` and `npm run build`: pass.
+
+**Result:** worked in tests. Phones and the High Court address still need checking.
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+---
+
 ## Mistakes the agent made that I caught
 
 The judges want to see that I checked the agent's work. Record each real mistake here.
@@ -1245,3 +1271,4 @@ One line per task, added as work happens.
 | Thu 23:20 UTC | Bugs 3, 5 and 6: Lagos date to Gemini and in the clock; Clinic workspace only for lawyer or NGO (206 SQLite, 204 Postgres with 2 skipped, 20 frontend tests passing) | worked (Bug 2 still open; no browser check) |
 | Fri 00:30 UTC | Day phrases become dates in code (yesterday, last week Monday, this week Monday); place of arrest and place held are saved; merged PR #13, Lagos-date and device branches (253 SQLite, 251 Postgres with 2 skipped, 27 frontend tests passing) | worked in tests; lost-device search not built |
 | Fri 00:45 UTC | Forgotten code or PIN: shown once after saving, and a note on the open form; SMS left as demo; private key plan given (27 frontend tests passing) | worked in tests (frontend only) |
+| Fri 01:10 UTC | Offices to contact: three offices with sources, GET /contacts, shown on the action screen; no phone numbers invented (259 SQLite, 257 Postgres with 2 skipped, 27 frontend tests passing) | worked in tests; phones to confirm |

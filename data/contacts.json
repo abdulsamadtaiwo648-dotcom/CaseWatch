@@ -1,0 +1,38 @@
+{
+  "note": "Offices and addresses from public sources, checked 2026-12-19. Phone numbers are left empty until someone has called the office and confirmed the number. Check every entry before you go or call.",
+  "offices": [
+    {
+      "id": "kwara-high-court-ilorin",
+      "type": "court",
+      "name": "Kwara State High Court, Ilorin",
+      "address": "Lajorin Road, GRA, Ilorin",
+      "address_note": "One directory gives this address. Another listing gives Lanjorin Street, off Ahmadu Bello Way, Ilorin. Confirm which one is correct before you go. The registry was damaged by fire in February 2024, so ask where it is working.",
+      "phone": null,
+      "phone_note": "No registry number was found in public sources. Ask the Chief Registrar's office or the Ilorin branch of the Nigerian Bar Association.",
+      "source_url": "https://www.finelib.com/listing/Kwara-State-High-Court-of-Justice/3316",
+      "verified_on": "2026-12-19"
+    },
+    {
+      "id": "kwara-police-command-ilorin",
+      "type": "police",
+      "name": "Kwara State Police Command headquarters, Ilorin",
+      "address": null,
+      "address_note": "The command headquarters is in Ilorin. A street address was not found in public sources. For an arrest, the nearest police station is usually where the person is held. Ask there.",
+      "phone": null,
+      "phone_note": "No number was found in public sources.",
+      "source_url": "https://www.unilorin.edu.ng/?p=31015",
+      "verified_on": "2026-12-19"
+    },
+    {
+      "id": "oke-kura-custodial-centre",
+      "type": "correctional",
+      "name": "Oke-Kura Custodial Centre (Medium Security), Old Ilorin",
+      "address": "Oke-Kura, Old Ilorin",
+      "address_note": "A medium-security custodial centre of the Nigerian Correctional Service in Ilorin.",
+      "phone": null,
+      "phone_note": "No number was found in public sources. Ask the Correctional Service's Kwara State command.",
+      "source_url": "https://ilorin.info/fullnews.php?id=36185",
+      "verified_on": "2026-12-19"
+    }
+  ]
+}
