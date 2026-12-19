@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { getExplanation, listVoices, textToSpeech, type VoiceOption } from "../api";
 import Icon from "../components/Icon";
 import { buildMilestones } from "../lib/milestones";
+import { LISTEN_LANGUAGES, saveListenLanguage, savedListenLanguage } from "../lib/language";
 import type { Clock, Explanation, SavedCase, VoiceLanguage } from "../types";
 
 const card = "rounded-2xl border border-[#dce2e3] bg-white";
@@ -12,7 +13,6 @@ const primary = "inline-flex min-h-12 w-full items-center justify-center gap-2 r
 const secondary = "inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#ccd6d8] bg-white px-2.5 py-2 text-center text-base font-semibold text-ink transition hover:bg-[#edf5f3]";
 const link = "inline-flex min-h-11 items-center gap-1.5 text-base font-semibold text-[#096c6b] underline-offset-4 hover:underline";
 
-const LANGUAGES: [VoiceLanguage, string][] = [["pcm", "Pidgin"], ["yo", "Yorùbá"], ["ha", "Hausa"], ["ig", "Igbo"]];
 
 interface Props {
   kase: SavedCase | null;
@@ -27,7 +27,11 @@ interface Props {
 export default function LawScreen({ kase, clock, index, setIndex, voiceEnabled, onBack, onAction }: Props) {
   const [explanation, setExplanation] = useState<Explanation | null>(null);
   const [error, setError] = useState("");
-  const [language, setLanguage] = useState<VoiceLanguage>("pcm");
+  const [language, setLanguageState] = useState<VoiceLanguage>(savedListenLanguage);
+  function setLanguage(next: VoiceLanguage) {
+    setLanguageState(next);
+    saveListenLanguage(next);
+  }
   const [audioUrl, setAudioUrl] = useState("");
   const [listening, setListening] = useState(false);
   const [voices, setVoices] = useState<VoiceOption[]>([]);
@@ -120,7 +124,7 @@ export default function LawScreen({ kase, clock, index, setIndex, voiceEnabled, 
           <div>
             <label htmlFor="language" className="mb-1.5 block text-base font-semibold">Listen in</label>
             <select id="language" className={field} value={language} onChange={(e) => setLanguage(e.target.value as VoiceLanguage)}>
-              {LANGUAGES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+              {LISTEN_LANGUAGES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
             </select>
           </div>
         )}

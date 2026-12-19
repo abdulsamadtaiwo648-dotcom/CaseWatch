@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from app import models
 from app.main import app
 
-client = TestClient(app)
+client = TestClient(app, headers={"X-Device-Key": "test-device-key-0001"})
 
 
 @pytest.fixture(autouse=True)
@@ -16,7 +16,7 @@ def temp_db(tmp_path, monkeypatch):
 
 
 def _new_case(**overrides):
-    body = {"custody_status": "custody", "arrest_date": "2026-03-03"}
+    body = {"custody_status": "custody", "pin": "1234", "arrest_date": "2026-03-03"}
     body.update(overrides)
     return client.post("/cases", json=body)
 
@@ -34,12 +34,12 @@ def test_codes_count_up_from_the_last_one():
 
 
 def test_sample_codes_do_not_affect_the_sequence():
-    client.post("/cases", json={"case_code": "SAMPLE-DEMO-9", "custody_status": "custody", "arrest_date": "2026-03-03"})
+    client.post("/cases", json={"case_code": "SAMPLE-DEMO-9", "custody_status": "custody", "pin": "1234", "arrest_date": "2026-03-03"})
     assert _new_case().json()["case_code"] == "KW-0001"
 
 
 def test_a_code_sent_by_the_client_is_kept():
-    response = client.post("/cases", json={"case_code": "KW-0042", "custody_status": "custody", "arrest_date": "2026-03-03"})
+    response = client.post("/cases", json={"case_code": "KW-0042", "custody_status": "custody", "pin": "1234", "arrest_date": "2026-03-03"})
     assert response.json()["case_code"] == "KW-0042"
 
 

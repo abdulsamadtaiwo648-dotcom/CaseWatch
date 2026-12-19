@@ -37,6 +37,7 @@ const READING_STEPS = ["Finding the arrest date", "Finding where they are held",
 
 export default function StartScreen(props: Props) {
   const { step, relation, setRelation, story, setStory, attachment, setAttachment, names, setNames, voiceEnabled, onExtracted, notice, setNotice } = props;
+  const [englishVersion, setEnglishVersion] = useState("");
   const [reading, setReading] = useState(false);
   const [progress, setProgress] = useState(0);
   const [recording, setRecording] = useState(false);
@@ -100,6 +101,7 @@ export default function StartScreen(props: Props) {
         const blob = new Blob(chunks, { type: mediaRecorder.mimeType || "audio/webm" });
         const result = await transcribeRecording(blob, namesList(names));
         if (result.transcript) setStory(result.transcript);
+        setEnglishVersion(result.translation?.text ?? ""); // shown only when there is a translation
         if (result.extraction) onExtracted(result.extraction);
         else setNotice("No speech was heard in the recording.");
       } catch (err) {
@@ -165,6 +167,11 @@ export default function StartScreen(props: Props) {
             onChange={(e) => { setStory(e.target.value); setNotice(""); }}
             placeholder={`Example: ${SAMPLE_STORY}`}
             className={`${field} min-h-[108px] resize-y bg-[#fafbf9] leading-relaxed`} />
+          {englishVersion && (
+            <p className="mt-2 rounded-xl bg-[#f4f4f4] p-3 text-sm">
+              <strong>English version, to check:</strong> {englishVersion}
+            </p>
+          )}
         </div>
 
         <div className="mt-5">

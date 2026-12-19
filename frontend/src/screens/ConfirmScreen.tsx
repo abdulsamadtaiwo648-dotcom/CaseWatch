@@ -13,6 +13,7 @@ const link = "inline-flex min-h-11 items-center gap-1.5 text-base font-semibold 
 
 const MAIN_FIELDS: { key: keyof Details; name: string; type: string }[] = [
   { key: "arrest", name: "Arrest date", type: "date" },
+  { key: "placeOfArrest", name: "Place of arrest", type: "text" },
   { key: "place", name: "Place held", type: "text" },
   { key: "charge", name: "Charge", type: "text" },
   { key: "remand", name: "Remand order date", type: "date" },
@@ -50,6 +51,9 @@ const toBool = (answer: Answer): boolean | null => (answer === "yes" ? true : an
 export default function ConfirmScreen({ details, setDetails, notFound, extraction, relation, onSaved, onBack }: Props) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [pin, setPin] = useState("");
+  const [saved, setSaved] = useState<SavedCase | null>(null); // shown once, so the family can write the code and PIN down
+  const pinOk = /^\d{4,6}$/.test(pin);
 
   function set<K extends keyof Details>(key: K, value: Details[K]) {
     setDetails({ ...details, [key]: value });
@@ -57,11 +61,18 @@ export default function ConfirmScreen({ details, setDetails, notFound, extractio
 
   async function save() {
     setError("");
+    if (!pinOk) {
+      setError("Choose a PIN of 4 to 6 digits. You need it to open this case on another phone.");
+      return;
+    }
     setSaving(true);
     const body: NewCase = {
+      pin,
       custody_status: "custody",
       arrest_date: toIso(details.arrest),
       arrest_time: toIso(details.arrestTime),
+      place_of_arrest: details.placeOfArrest.trim() || null,
+      place_held: details.place.trim() || null,
       court_appearance_date: toIso(details.court),
       remand_order_date: toIso(details.remand),
       arrest_recorded_date: toIso(details.arrestRecorded),
@@ -77,12 +88,30 @@ export default function ConfirmScreen({ details, setDetails, notFound, extractio
       is_sample: true,
     };
     try {
-      onSaved(await createCase(body));
+      setSaved(await createCase(body));
     } catch (err) {
       setError((err as Error).message);
     } finally {
       setSaving(false);
     }
+  }
+
+  if (saved) {
+    return (
+      <>
+        <StepBar step={2} names={STEP_NAMES} />
+        <section className={`${card} p-4 sm:p-7`} aria-labelledby="saved-title">
+          <h1 id="saved-title" tabIndex={-1} className="text-[28px] leading-[1.22] font-bold tracking-[-.035em] outline-none lg:text-[32px]">Write these down</h1>
+          <p className="mt-3 text-base">Case code: <strong className="text-lg">{saved.case_code}</strong></p>
+          <p className="mt-2 text-base">PIN: <strong className="text-lg">{pin}</strong></p>
+          <div className="mt-4 rounded-xl border border-[#ead097] bg-[#fff6e2] p-4 text-base">
+            Together, the code and PIN open this case on another phone. The PIN is not stored in a form we can show again, and we cannot recover a lost PIN.
+            If you lose both the code and the PIN, this case cannot be opened on a new phone.
+          </div>
+          <button type="button" className={`${primary} mt-5`} onClick={() => onSaved(saved)}>I have written them down</button>
+        </section>
+      </>
+    );
   }
 
   return (
@@ -164,10 +193,20 @@ export default function ConfirmScreen({ details, setDetails, notFound, extractio
           </div>
         </details>
 
+        <div className="mt-6">
+          <label htmlFor="case-pin" className="mb-1.5 block text-base font-semibold">Case PIN (4 to 6 digits)</label>
+          <p id="case-pin-help" className="mb-2 text-sm text-muted">
+            Choose a PIN. Together with the case code, it opens this case on another phone. Write both down. We cannot show the PIN again.
+          </p>
+          <input id="case-pin" type="password" inputMode="numeric" autoComplete="new-password" maxLength={6}
+            value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
+            aria-describedby="case-pin-help" className={`${field} min-w-0`} />
+        </div>
+
         <div className="mt-6 rounded-xl border border-[#c7e1db] bg-[#f1f7f4] p-4 text-base">
           <strong>Demo only.</strong> Saving keeps sample cases only. Use made-up details, never a real person’s.
         </div>
-        <button type="button" className={`${primary} mt-4`} onClick={save} disabled={saving}>
+        <button type="button" className={`${primary} mt-4`} onClick={save} disabled={saving || !pinOk}>
           This is correct <Icon name="arrow" size={19} />
         </button>
         {error && <p role="alert" className="mt-3 font-semibold text-[#af151b]">{error}</p>}

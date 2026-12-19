@@ -2,6 +2,8 @@
 Every name and story here is made up."""
 
 import json
+from datetime import date
+from datetime import date as _date
 from types import SimpleNamespace
 
 import pytest
@@ -77,7 +79,7 @@ def test_four_sample_stories_and_two_are_pidgin():
 def test_sample_stories_contain_no_names_outside_their_own_names_list():
     # Each story must name its people, so the privacy layer can redact them.
     for sample in SAMPLES:
-        assert sample["names"], sample["id"]
+        # A story may have no names at all (the design's story only says "my brother").
         for name in sample["names"]:
             assert name in sample["story"] or name.split()[0] in sample["story"], sample["id"]
 
@@ -92,16 +94,21 @@ def test_no_key_returns_labelled_sample_for_each_sample_story(no_key, index):
     body = response.json()
     assert body["source"] == "sample"
     assert body["label"].startswith("SAMPLE RESPONSE: no GEMINI_API_KEY is set")
-    assert body["fields"] == sample["sample_extraction"]
+    fields, warnings = _expected_sample(sample)
+    assert body["fields"] == fields
+    assert body["warnings"] == warnings
     assert body["notice"] == "This is guidance, not legal advice."
 
 
-def test_no_key_and_unknown_story_returns_empty_labelled_fields(no_key):
+def test_no_key_and_unknown_story_returns_labelled_fields_with_no_invented_facts(no_key):
     response = client.post("/cases/extract", json={"story": "Something unrelated happened on a Monday."})
     body = response.json()
     assert body["source"] == "sample"
     assert "not one of the sample stories" in body["label"]
-    assert all(value is None for value in body["fields"].values())
+    # Only the day phrase is used, and the warning asks the family to check the date.
+    assert {k: v for k, v in body["fields"].items() if k != "arrest_date"} == {k: None for k in body["fields"] if k != "arrest_date"}
+    assert body["fields"]["arrest_date"] is not None
+    assert any("Check it." in w for w in body["warnings"])
 
 
 def test_no_key_makes_no_network_call(no_key, monkeypatch):
@@ -125,8 +132,9 @@ def test_with_key_returns_fields_read_from_each_sample_story(with_key, monkeypat
     body = response.json()
     assert body["source"] == "gemini"
     assert body["label"] is None
-    assert body["fields"] == sample["sample_extraction"]
-    assert body["warnings"] == []
+    fields, warnings = _expected_sample(sample)
+    assert body["fields"] == fields
+    assert body["warnings"] == warnings
 
 
 @pytest.mark.parametrize("index", range(4), ids=SAMPLE_IDS)
@@ -141,7 +149,8 @@ def test_no_name_from_a_sample_story_reaches_gemini(with_key, monkeypatch, index
     for name in sample["names"]:
         for part in name.split():
             assert part not in payload, (sample["id"], part)
-    assert "[PERSON-1]" in payload
+    if sample["names"]:  # a story with no names has no codes to find
+        assert "[PERSON-1]" in payload
 
 
 def test_pidgin_story_is_sent_with_its_names_replaced(with_key, monkeypatch):
@@ -198,3 +207,94 @@ def test_names_come_back_in_the_fields(with_key, monkeypatch):
 
 def test_empty_story_is_rejected(no_key):
     assert client.post("/cases/extract", json={"story": ""}).status_code == 422
+
+
+# --- today's date is sent, so a weekday like "Monday night" can become a date ---
+
+
+
+
+
+# --- place of arrest is kept apart from place held ---
+
+def _sample_story_4():
+    return next(s for s in SAMPLES if s["id"] == "sample-story-4")
+
+
+def test_the_sample_story_gives_the_place_of_arrest_and_not_the_place_held(no_key):
+    story = _sample_story_4()
+    result = ai.extract_case_fields(story["story"], story["names"])
+    assert result["source"] == "sample"
+    assert result["fields"]["place_of_arrest"] == "Tanke"
+    assert result["fields"]["place_held"] is None
+
+
+def test_the_sample_story_keeps_the_place_of_arrest_when_gemini_answers(with_key, monkeypatch):
+    story = _sample_story_4()
+    reply = '{"arrest_date": null, "place_of_arrest": "Tanke", "place_held": null, "charge": null, "remand_order_date": null, "court_appearance_date": null}'
+    models = StubModels(reply_text=reply)
+    _use_stub(monkeypatch, models)
+    result = ai.extract_case_fields(story["story"], story["names"], today=date(2026, 12, 18))
+    assert result["fields"]["place_of_arrest"] == "Tanke"
+    assert result["fields"]["place_held"] is None
+
+
+def test_the_prompt_separates_the_place_of_arrest_from_the_place_held():
+    assert "place_of_arrest" in ai.INSTRUCTIONS
+    assert "Not the place of arrest." in ai.INSTRUCTIONS
+
+
+# --- the date sent to Gemini is today in Lagos, not the server's date ---
+
+
+def _expected_sample(sample):
+    """The sample's fields, with the arrest date worked out from a day phrase when the sample gives none."""
+    import app.rules as rules
+    today = rules.lagos_today()
+    fields = dict(sample["sample_extraction"])
+    warnings = []
+    if fields["arrest_date"] is None:
+        found = rules.find_arrest_day(sample["story"], today)
+        if found is not None:
+            fields["arrest_date"] = found[1].isoformat()
+            warnings.append(f'The arrest date was worked out from "{found[0]}" as {found[1].isoformat()}. Check it.')
+    return fields, warnings
+
+
+# --- day phrases: the AI leaves them alone, and the app works the date out (in code) ---
+
+def test_today_is_not_sent_to_the_model_because_the_model_never_works_out_dates(with_key, monkeypatch):
+    models = StubModels(reply_text='{"arrest_date": null}')
+    _use_stub(monkeypatch, models)
+    ai.extract_case_fields("Police arrest my brother Monday night for Tanke.", [], today=_date(2026, 12, 18))
+    assert "Today's date" not in models.calls[0]["contents"]
+    assert "Do not work out the date" in ai.INSTRUCTIONS
+
+
+def test_a_day_phrase_becomes_the_arrest_date_in_code_with_a_warning(with_key, monkeypatch):
+    from app import rules
+    monkeypatch.setattr(rules, "lagos_today", lambda now=None: _date(2027, 1, 1))
+    models = StubModels(reply_text='{"arrest_date": null}')
+    _use_stub(monkeypatch, models)
+    result = ai.extract_case_fields("Police arrest my brother last night for Tanke.", [])
+    assert result["fields"]["arrest_date"] == "2026-12-31"
+    assert 'worked out from "last night" as 2026-12-31' in result["warnings"][0]
+
+
+def test_a_date_the_model_gives_is_not_replaced(with_key, monkeypatch):
+    models = StubModels(reply_text='{"arrest_date": "2026-12-01"}')
+    _use_stub(monkeypatch, models)
+    result = ai.extract_case_fields("Police arrest my brother yesterday for Tanke.", [], today=_date(2026, 12, 18))
+    assert result["fields"]["arrest_date"] == "2026-12-01"
+    assert result["warnings"] == []
+
+
+def test_last_week_monday_works_without_a_key(no_key):
+    result = ai.extract_case_fields("Police arrest my brother last week Monday for Tanke.", [], today=_date(2026, 12, 18))
+    assert result["fields"]["arrest_date"] == "2026-12-07"
+    assert result["source"] == "sample"
+
+
+def test_a_story_that_states_its_date_is_left_as_stated(no_key):
+    result = ai.extract_case_fields("Police arrest my brother on 3 March 2026 for Tanke.", [], today=_date(2026, 12, 18))
+    assert result["fields"]["arrest_date"] is None  # no day phrase: nothing is guessed

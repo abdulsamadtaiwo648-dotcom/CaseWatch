@@ -3,13 +3,13 @@
 from datetime import date, datetime, timezone
 from typing import Literal, Optional
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from pathlib import Path
 
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from app import ai, drafting, explain, models, rules, voice
+from app import access, ai, drafting, explain, models, rules, seed, voice
 
 app = FastAPI(title="CaseWatch")
 
@@ -46,6 +46,7 @@ def extract_case(body: ExtractRequest) -> dict:
 # Only made-up sample cases may be stored during the hackathon (CLAUDE.md).
 
 class CaseIn(BaseModel):
+    pin: str = Field(pattern=access.PIN_PATTERN, description="4 to 6 digits; opens the case on another device")
     case_code: Optional[str] = Field(default=None, min_length=1, max_length=40,
                                      description="Left empty, the server gives the next KW-NNNN code")
     custody_status: Literal["custody", "bail"]
@@ -54,6 +55,8 @@ class CaseIn(BaseModel):
     remand_order_date: Optional[date] = None
     remand_review_date: Optional[date] = None
     arrest_time: Optional[str] = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$", description="Time of arrest, HH:MM")
+    place_of_arrest: Optional[str] = Field(default=None, max_length=200, description="Where the person was arrested")
+    place_held: Optional[str] = Field(default=None, max_length=200, description="Where the person is held now")
     arrest_recorded_date: Optional[date] = None
     police_bail_or_court_date: Optional[date] = None
     second_review_date: Optional[date] = None
@@ -82,9 +85,26 @@ def _case_json(case: models.Case) -> dict:
            for name in DATE_RESPONSE_FIELDS},
         **{name: getattr(case, name) for name in BOOL_RESPONSE_FIELDS},
         "arrest_time": case.arrest_time,
+        "place_of_arrest": case.place_of_arrest,
+        "place_held": case.place_held,
         "is_sample": case.is_sample,
         "helper_relation": case.helper_relation,
     }
+
+
+def require_device(x_device_key: Optional[str] = Header(default=None, alias=access.DEVICE_HEADER)) -> str:
+    """The device's key, as a hash. Without a key, the device has no access to any saved case."""
+    if not x_device_key or len(x_device_key) < 16:
+        raise HTTPException(status_code=401, detail="this browser has no device key yet; open the app here first")
+    return access.device_hash(x_device_key)
+
+
+def _accessible_case(conn, case_id: int, device: str):
+    """The case if this device may see it. Otherwise 404, the same as for a case that does not exist."""
+    case = models.get_case_by_id(conn, case_id)
+    if case is None or not models.device_can_access(conn, case, device):
+        raise HTTPException(status_code=404, detail="case not found")
+    return case
 
 
 def _open_db():
@@ -94,42 +114,66 @@ def _open_db():
 
 
 @app.get("/cases")
-def list_saved_cases() -> dict:
-    """Every saved case. All are sample cases; the list is for the My cases screen."""
+def list_saved_cases(device: str = Depends(require_device)) -> dict:
+    """The sample cases, plus the cases this device created or was given access to. Never every case."""
     conn = _open_db()
     try:
-        return {"cases": [_case_json(case) for case in models.list_cases(conn)]}
+        seed.seed(models.DB_PATH)  # idempotent: existing sample codes are skipped
+        return {"cases": [_case_json(case) for case in models.list_cases_for_device(conn, device)]}
     finally:
         conn.close()
 
 
 @app.post("/cases", status_code=201)
-def create_case(body: CaseIn) -> dict:
-    """Save a confirmed sample case. 409 if its case_code is already stored."""
+def create_case(body: CaseIn, device: str = Depends(require_device)) -> dict:
+    """Save a confirmed sample case, owned by this device. 409 if its case_code is already stored."""
     conn = _open_db()
     try:
         values = body.model_dump()
+        pin = values.pop("pin")
         values["case_code"] = values["case_code"] or models.next_case_code(conn)
+        values["owner_hash"] = device
+        values["pin_hash"] = access.hash_pin(pin)
         case = models.Case(**values)
         if not models.insert_case(conn, case):
             raise HTTPException(status_code=409, detail="a case with this case_code already exists")
-        return _case_json(models.get_case(conn, case.case_code))
+        saved = models.get_case(conn, case.case_code)
+        models.grant_access(conn, saved.id, device, datetime.now(timezone.utc).isoformat(timespec="seconds"))
+        return _case_json(saved)
+    finally:
+        conn.close()
+
+
+class OpenCaseIn(BaseModel):
+    case_code: str = Field(min_length=1, max_length=40)
+    pin: str = Field(pattern=access.PIN_PATTERN)
+
+
+@app.post("/cases/open")
+def open_case(body: OpenCaseIn, device: str = Depends(require_device)) -> dict:
+    """Open a saved case on this device, with its code and PIN. The device is then given access.
+    A wrong code or PIN gets the same 404, so codes cannot be checked one by one."""
+    conn = _open_db()
+    try:
+        case = models.get_case(conn, body.case_code)
+        if case is None or not access.check_pin(body.pin, case.pin_hash):
+            raise HTTPException(status_code=404, detail="no case with that code and PIN")
+        models.grant_access(conn, case.id, device, datetime.now(timezone.utc).isoformat(timespec="seconds"))
+        return _case_json(case)
     finally:
         conn.close()
 
 
 @app.get("/cases/{case_id}/clock")
-def case_clock(case_id: int, today: Optional[date] = None) -> dict:
+def case_clock(case_id: int, today: Optional[date] = None, device: str = Depends(require_device)) -> dict:
     """Each deadline from the rules engine for this case, with status and days overdue.
     `today` defaults to the server's date; pass ?today=YYYY-MM-DD to fix it."""
     conn = _open_db()
     try:
-        case = models.get_case_by_id(conn, case_id)
+        case = _accessible_case(conn, case_id, device)
     finally:
         conn.close()
-    if case is None:
-        raise HTTPException(status_code=404, detail="case not found")
-    check_day = today or date.today()
+    check_day = today or rules.lagos_today()
     try:
         results = rules.evaluate(case.facts(), check_day)
     except ValueError as exc:
@@ -157,19 +201,17 @@ def case_clock(case_id: int, today: Optional[date] = None) -> dict:
 
 
 @app.get("/cases/{case_id}/deadlines/{rule_id}/explain")
-def explain_deadline(case_id: int, rule_id: str, today: Optional[date] = None) -> dict:
+def explain_deadline(case_id: int, rule_id: str, today: Optional[date] = None, device: str = Depends(require_device)) -> dict:
     """Plain-English explanation of one deadline, quoting only text from /laws.
     If the law text is not in /laws, say so instead of answering."""
     conn = _open_db()
     try:
-        case = models.get_case_by_id(conn, case_id)
+        case = _accessible_case(conn, case_id, device)
     finally:
         conn.close()
-    if case is None:
-        raise HTTPException(status_code=404, detail="case not found")
 
     rule = next((r for r in rules.load_rules() if r["id"] == rule_id), None)
-    check_day = today or date.today()
+    check_day = today or rules.lagos_today()
     try:
         results = rules.evaluate(case.facts(), check_day)
     except ValueError as exc:
@@ -192,18 +234,16 @@ class DraftIn(BaseModel):
 
 
 @app.post("/cases/{case_id}/actions/draft")
-def draft_deadline_request(case_id: int, body: Optional[DraftIn] = None, today: Optional[date] = None) -> dict:
+def draft_deadline_request(case_id: int, body: Optional[DraftIn] = None, today: Optional[date] = None, device: str = Depends(require_device)) -> dict:
     """Draft a short request to the right office for a passed deadline.
     The office comes from rules.json. Only passed deadlines are drafted for."""
     conn = _open_db()
     try:
-        case = models.get_case_by_id(conn, case_id)
+        case = _accessible_case(conn, case_id, device)
     finally:
         conn.close()
-    if case is None:
-        raise HTTPException(status_code=404, detail="case not found")
 
-    check_day = today or date.today()
+    check_day = today or rules.lagos_today()
     try:
         results = rules.evaluate(case.facts(), check_day)
     except ValueError as exc:
@@ -232,12 +272,11 @@ class SentIn(BaseModel):
 
 
 @app.post("/cases/{case_id}/actions/sent", status_code=201)
-def mark_request_sent(case_id: int, body: SentIn) -> dict:
+def mark_request_sent(case_id: int, body: SentIn, device: str = Depends(require_device)) -> dict:
     """Keep a record that the helper has sent this request: office, final text and the time."""
     conn = _open_db()
     try:
-        if models.get_case_by_id(conn, case_id) is None:
-            raise HTTPException(status_code=404, detail="case not found")
+        _accessible_case(conn, case_id, device)
         sent_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
         new_id = models.insert_sent(conn, case_id, body.rule_id, body.office, body.draft_text, sent_at)
         return {"id": new_id, "case_id": case_id, "rule_id": body.rule_id, "office": body.office,
@@ -247,11 +286,10 @@ def mark_request_sent(case_id: int, body: SentIn) -> dict:
 
 
 @app.get("/cases/{case_id}/sent")
-def list_sent_requests(case_id: int) -> dict:
+def list_sent_requests(case_id: int, device: str = Depends(require_device)) -> dict:
     conn = _open_db()
     try:
-        if models.get_case_by_id(conn, case_id) is None:
-            raise HTTPException(status_code=404, detail="case not found")
+        _accessible_case(conn, case_id, device)
         return {"case_id": case_id, "sent": models.list_sent(conn, case_id)}
     finally:
         conn.close()
@@ -287,6 +325,9 @@ def voice_tts(body: ListenRequest) -> dict:
         raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
 
 
+VOICE_TRANSLATION_LANGUAGE = "en"  # the English version shown beside the transcript
+
+
 @app.post("/voice/transcribe")
 def voice_transcribe(file: UploadFile = File(...), names: list[str] = Form(default=[])) -> dict:
     """Record: transcribe the clip, then read the transcript into case fields (names removed first)."""
@@ -298,7 +339,8 @@ def voice_transcribe(file: UploadFile = File(...), names: list[str] = Form(defau
     if not audio:
         raise HTTPException(status_code=422, detail="the recording is empty")
     try:
-        result = voice.transcribe(audio, file.filename or "recording.webm", file.content_type or "audio/webm")
+        result = voice.transcribe(audio, file.filename or "recording.webm", file.content_type or "audio/webm",
+                                  target_language=VOICE_TRANSLATION_LANGUAGE)
     except voice.VoiceError as exc:
         raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
     transcript = result["transcript"]
@@ -308,7 +350,12 @@ def voice_transcribe(file: UploadFile = File(...), names: list[str] = Form(defau
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except ai.ExtractionError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
-    return {"transcript": transcript, "extraction": extraction, "credits_charged": result["credits_charged"]}
+    return {
+        "transcript": transcript,
+        "translation": result["translation"],  # English version for the family to check; None if unavailable
+        "extraction": extraction,
+        "credits_charged": result["credits_charged"],
+    }
 
 
 # The page itself. Mounted last so the API routes above take priority.

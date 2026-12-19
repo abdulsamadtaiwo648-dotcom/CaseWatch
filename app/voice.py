@@ -149,6 +149,10 @@ def transcribe(
 ) -> dict:
     """Upload a recording, poll until the transcript is ready, and return it.
 
+    YarnGPT cannot be told which language is spoken. `target_language` only asks for a
+    translation of the transcript, so a family can speak any language and still get an
+    English version to check. If the translation fails, the original transcript is still returned.
+
     Each upload gets a fresh Idempotency-Key, so a second recording is never
     mistaken for a replay of the first.
     """
@@ -174,10 +178,18 @@ def transcribe(
             if response.status_code != 200:
                 raise _error_from(response)
             body = response.json()
-            if body.get("status") == "completed":
+            # A translation runs after transcription; wait for it when one was asked for.
+            translation_pending = bool(target_language) and body.get("translation_status") == "pending"
+            if body.get("status") == "completed" and not (translation_pending and waited < max_wait_seconds):
+                translation_status = body.get("translation_status") if target_language else None
                 return {
                     "job_id": job_id,
                     "transcript": body.get("transcript") or "",
+                    "translation": {
+                        "status": translation_status,
+                        "text": body.get("translated_transcript") if translation_status == "completed" else None,
+                        "message": body.get("translation_user_message"),
+                    } if target_language else None,
                     "credits_charged": body.get("credits_charged"),
                 }
             if body.get("status") == "failed":
