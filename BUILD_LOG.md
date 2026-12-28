@@ -1748,6 +1748,46 @@ Pick the three entries that best show directing, checking and fixing the agent.
 2. _[Prompt → test → fix]_
 3. _[A mistake caught and corrected]_
 
+### Task 31: Supabase MCP server added to the project
+
+**Time:** Mon 19:47 UTC
+
+**Prompt I gave the agent:**
+
+```
+1. Add MCP server
+Add the MCP server to your project config using the command line.
+Code:
+File: Code
+claude mcp add --scope project --transport http supabase "https://mcp.supabase.com/mcp?project_ref=zhebmnhddwepkhsjkouf&features=docs%2Caccount%2Cdatabase%2Cdebugging%2Cdevelopment%2Cfunctions%2Cbranching%2Cfeedback%2Cnotebooks"
+
+2. Authenticate
+After configuring the MCP server, you need to authenticate. Run this in a regular terminal, not an IDE extension.
+Details:
+Select the supabase server, then Authenticate to begin the flow.
+Code:
+File: Code
+claude /mcp
+
+3. Install Agent Skills (optional)
+Agent Skills give AI coding tools ready-made instructions, scripts, and resources for working with Supabase more accurately and efficiently.
+Code:
+File: Code
+npx skills add supabase/agent-skills
+```
+
+**What the agent produced:** `.mcp.json` at project scope with a `supabase` HTTP server entry (project ref in the URL, no token). Step 3 (agent skills) not run.
+
+**How I tested it:** Ran `claude mcp add` (succeeded, wrote `.mcp.json`); `claude mcp list` shows `supabase` as "Pending approval" (not yet authenticated). Other servers (arcads, resend, figma) fail to connect because the container proxy blocks their hosts; unrelated to this change.
+
+**Result:** partly worked (config added; authentication not done, because it must run in a regular terminal)
+
+**What I changed myself:** _[Abdulsamad to fill in]_
+
+**Screenshot:** _none_
+
+---
+
 ## Progress
 
 One line per task, added as work happens.
@@ -1802,3 +1842,4 @@ One line per task, added as work happens.
 | Fri 10:00 UTC | New case codes on the live site were still KW-0002: the random-code change had not been merged. Merged it; added a 20-case test and a secrets test (323 SQLite, 322 Postgres with 2 skipped) | worked in tests; redeploy and a live check still needed |
 | Sat 10:59 UTC | Remand alarm: deadlines within 48 hours from 00:00 Lagos, list per case, draft letter, token-protected /alarms/check (342 SQLite, 341 Postgres with 2 skipped, 45 frontend passing) | worked in tests; live model not yet checked |
 | Sat 11:16 UTC | Review fixes: deadline-day alert, SMS check by id, voice device key and rate limits, PIN lock reset, Lagos date (350 SQLite, 349 Postgres with 2 skipped, 45 frontend passing) | worked in tests; not deployed |
+| Mon 19:47 UTC | Task 31: Supabase MCP server added to .mcp.json (project scope); authentication still to do in a regular terminal | partly worked |
